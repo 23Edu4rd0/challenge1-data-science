@@ -3,8 +3,26 @@
 Ferramenta de linha de comando em Rust para o dia a dia do projetista.
 
 ```bash
-cargo build --release      # binário em target/release/projetista
+cargo build --release      # binário em target/release/projetista (.exe no Windows)
 ```
+
+## Interface gráfica
+
+**Dê dois cliques no `projetista`** (ou rode sem argumentos): o navegador abre com a interface —
+arrastar e soltar arquivos, mapa de pré-visualização (ruas/satélite) para conferir se o desenho
+caiu no lugar certo, construtor visual de regras e botões de download. Tudo roda localmente
+(servidor só em `127.0.0.1`); a internet é usada apenas para buscar endereço e carregar o mapa.
+
+Telas: **CAD → KMZ**, **Mapeador de KMZ**, **Apresentações** e **Ferramentas**
+(coordenadas, endereço, quantitativo, planilha → KMZ). Todos os comandos abaixo continuam
+disponíveis no terminal para quem preferir/automatizar.
+
+## Datums: SIRGAS 2000, SAD69 e Córrego Alegre
+
+Desenhos antigos em **SAD69** ou **Córrego Alegre** ficam ~40–70 m deslocados se tratados como SIRGAS.
+Escolha o datum do desenho (interface ou `--datum sad69` / `--datum corrego-alegre`) e o programa
+converte para SIRGAS 2000 com os parâmetros oficiais do IBGE (transformação geocêntrica).
+O conversor de coordenadas mostra sempre a mesma posição nos três datums, com o código EPSG.
 
 ## 1. CAD → KMZ (`cad-kmz`)
 
@@ -61,5 +79,4 @@ projetista apresentacao -m modelo.pptx -d postes.csv -s relatorio.pptx --slide-r
 | `quantitativo rede.dxf -s quant.csv` | extensão por camada, áreas e contagem de blocos (CSV para Excel) |
 | `csv-kmz pontos.csv --nome ID --agrupar TIPO` | planilha de pontos (lat/lon, ou `--colunas E,N --zona 23`) → KMZ |
 
-Observação: SIRGAS 2000 é tratado como igual ao WGS84 (diferença centimétrica). Desenhos em
-SAD69/Córrego Alegre ficam deslocados ~60 m e precisam ser reprojetados antes.
+Observação: SIRGAS 2000 é tratado como igual ao WGS84 (diferença centimétrica, irrelevante no Google Earth).

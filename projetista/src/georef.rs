@@ -20,6 +20,7 @@ pub struct Transformacao {
     pub deslocamento: (f64, f64),
     /// Coordenadas já em graus (x=lon, y=lat).
     pub geografico: bool,
+    pub datum: geo::Datum,
     pub descricao: String,
 }
 
@@ -32,10 +33,10 @@ impl Transformacao {
     /// Coordenada do CAD -> (lat, lon).
     pub fn para_geo(&self, p: (f64, f64)) -> (f64, f64) {
         if self.geografico {
-            return (p.1, p.0);
+            return self.datum.para_sirgas(p.1, p.0);
         }
         let (e, n) = self.para_metros(p);
-        geo::utm_para_geo(e, n, self.zona, self.sul)
+        geo::utm_datum_para_sirgas(e, n, self.zona, self.sul, self.datum)
     }
 }
 
@@ -80,6 +81,7 @@ pub struct Opcoes {
     pub referencia: Option<(f64, f64)>,
     pub tolerancia_km: f64,
     pub forcar_local: bool,
+    pub datum: geo::Datum,
 }
 
 pub fn resolver(pts: &[(f64, f64)], op: &Opcoes) -> Result<Transformacao> {
@@ -94,6 +96,7 @@ pub fn resolver(pts: &[(f64, f64)], op: &Opcoes) -> Result<Transformacao> {
         trocar_xy: false,
         deslocamento: (0.0, 0.0),
         geografico: false,
+        datum: op.datum,
         descricao: String::new(),
     };
 
@@ -110,7 +113,7 @@ pub fn resolver(pts: &[(f64, f64)], op: &Opcoes) -> Result<Transformacao> {
         // Sem endereço: confiamos na zona informada.
         let zona = op.zona.context("informe --endereco, --latlon ou --zona para georreferenciar")?;
         let sul = op.sul.unwrap_or(true);
-        return Ok(Transformacao { zona, sul, descricao: format!("UTM zona {zona}{} (informada)", if sul { "S" } else { "N" }), ..base });
+        return Ok(Transformacao { zona, sul, descricao: format!("UTM zona {zona}{} {} (informada)", if sul { "S" } else { "N" }, op.datum.nome()), ..base });
     };
 
     let zona_ref = geo::zona_de(rlon);
@@ -156,9 +159,10 @@ pub fn resolver(pts: &[(f64, f64)], op: &Opcoes) -> Result<Transformacao> {
                 avisos.push("X e Y estavam trocados".into());
             }
             t.descricao = format!(
-                "UTM zona {}{} SIRGAS2000/WGS84, centro a {:.2} km do endereço{}",
+                "UTM zona {}{} {}, centro a {:.2} km do endereço{}",
                 t.zona,
                 if t.sul { "S" } else { "N" },
+                t.datum.nome(),
                 d / 1000.0,
                 if avisos.is_empty() { String::new() } else { format!(" — ajustes: {}", avisos.join(", ")) }
             );
@@ -168,7 +172,7 @@ pub fn resolver(pts: &[(f64, f64)], op: &Opcoes) -> Result<Transformacao> {
 
     // Desenho local: leva o centro do desenho até o endereço.
     let sul = rlat < 0.0;
-    let (e, n) = geo::geo_para_utm(rlat, rlon, zona_ref, sul);
+    let (e, n) = geo::sirgas_para_utm_datum(rlat, rlon, zona_ref, sul, op.datum);
     Ok(Transformacao {
         zona: zona_ref,
         sul,
@@ -185,7 +189,7 @@ pub fn resolver(pts: &[(f64, f64)], op: &Opcoes) -> Result<Transformacao> {
 mod testes {
     use super::*;
     fn op(r: (f64, f64)) -> Opcoes {
-        Opcoes { zona: None, sul: None, referencia: Some(r), tolerancia_km: 30.0, forcar_local: false }
+        Opcoes { zona: None, sul: None, referencia: Some(r), tolerancia_km: 30.0, forcar_local: false, datum: geo::Datum::Sirgas2000 }
     }
     #[test]
     fn corrige_hemisferio_e_zona() {
@@ -209,5 +213,15 @@ mod testes {
         let (e, n) = geo::geo_para_utm(lat, lon, 23, true);
         let t = resolver(&[(e * 1000.0, n * 1000.0)], &op((lat, lon))).unwrap();
         assert_eq!(t.escala, 0.001);
+    }
+    #[test]
+    fn desenho_sad69() {
+        let (lat, lon) = (-23.55, -46.63);
+        let (e, n) = geo::sirgas_para_utm_datum(lat, lon, 23, true, geo::Datum::Sad69);
+        let mut o = op((lat, lon));
+        o.datum = geo::Datum::Sad69;
+        let t = resolver(&[(e, n)], &o).unwrap();
+        let (la, lo) = t.para_geo((e, n));
+        assert!(geo::distancia(la, lo, lat, lon) < 0.05);
     }
 }

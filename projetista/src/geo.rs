@@ -1,12 +1,127 @@
-//! Conversões UTM <-> geográficas (elipsoide GRS80/WGS84 — SIRGAS 2000 é
-//! praticamente idêntico ao WGS84 para fins de projeto) e medições.
+//! Conversões UTM <-> geográficas, transformação de datum (SAD69 e
+//! Córrego Alegre -> SIRGAS 2000, parâmetros oficiais do IBGE) e medições.
+#![allow(non_snake_case)]
 
-const A: f64 = 6_378_137.0;
-const F: f64 = 1.0 / 298.257_222_101;
 const K0: f64 = 0.9996;
 
-fn e2() -> f64 {
-    F * (2.0 - F)
+/// Elipsoide de referência (semi-eixo maior, achatamento).
+#[derive(Debug, Clone, Copy)]
+pub struct Elipsoide {
+    pub a: f64,
+    pub f: f64,
+}
+pub const GRS80: Elipsoide = Elipsoide { a: 6_378_137.0, f: 1.0 / 298.257_222_101 };
+/// Elipsoide de Referência 1967 (SAD69).
+pub const GRS67: Elipsoide = Elipsoide { a: 6_378_160.0, f: 1.0 / 298.25 };
+/// Hayford / Internacional 1924 (Córrego Alegre).
+pub const HAYFORD: Elipsoide = Elipsoide { a: 6_378_388.0, f: 1.0 / 297.0 };
+
+/// Datums horizontais usados no Brasil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize, clap::ValueEnum, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Datum {
+    /// SIRGAS 2000 (≈ WGS84) — padrão oficial
+    #[default]
+    Sirgas2000,
+    /// SAD69 (parâmetros IBGE)
+    Sad69,
+    /// Córrego Alegre (parâmetros IBGE)
+    CorregoAlegre,
+}
+
+impl Datum {
+    pub fn elipsoide(self) -> Elipsoide {
+        match self {
+            Datum::Sirgas2000 => GRS80,
+            Datum::Sad69 => GRS67,
+            Datum::CorregoAlegre => HAYFORD,
+        }
+    }
+    /// Translação geocêntrica (m) do datum para SIRGAS 2000 (R.PR IBGE 01/2005).
+    fn delta(self) -> (f64, f64, f64) {
+        match self {
+            Datum::Sirgas2000 => (0.0, 0.0, 0.0),
+            Datum::Sad69 => (-67.35, 3.88, -38.22),
+            Datum::CorregoAlegre => (-205.57, 168.77, -4.12),
+        }
+    }
+    pub fn nome(self) -> &'static str {
+        match self {
+            Datum::Sirgas2000 => "SIRGAS 2000",
+            Datum::Sad69 => "SAD69",
+            Datum::CorregoAlegre => "Córrego Alegre",
+        }
+    }
+    /// Código EPSG da projeção UTM deste datum (hemisfério sul quando aplicável).
+    pub fn epsg_utm(self, zona: u8, sul: bool) -> Option<u32> {
+        let z = zona as u32;
+        match (self, sul) {
+            (Datum::Sirgas2000, true) if (17..=25).contains(&z) => Some(31960 + z),
+            (Datum::Sirgas2000, false) if (17..=22).contains(&z) => Some(31954 + z),
+            (Datum::Sad69, true) if (17..=25).contains(&z) => Some(29160 + z),
+            (Datum::Sad69, false) if (18..=22).contains(&z) => Some(29100 + z),
+            (Datum::CorregoAlegre, true) if (21..=25).contains(&z) => Some(22500 + z),
+            _ => None,
+        }
+    }
+    /// (lat, lon) neste datum -> (lat, lon) SIRGAS 2000.
+    pub fn para_sirgas(self, lat: f64, lon: f64) -> (f64, f64) {
+        if self == Datum::Sirgas2000 {
+            return (lat, lon);
+        }
+        let (x, y, z) = geocentrico(lat, lon, self.elipsoide());
+        let d = self.delta();
+        geodesico(x + d.0, y + d.1, z + d.2, GRS80)
+    }
+    /// (lat, lon) SIRGAS 2000 -> (lat, lon) neste datum.
+    pub fn de_sirgas(self, lat: f64, lon: f64) -> (f64, f64) {
+        if self == Datum::Sirgas2000 {
+            return (lat, lon);
+        }
+        let (x, y, z) = geocentrico(lat, lon, GRS80);
+        let d = self.delta();
+        geodesico(x - d.0, y - d.1, z - d.2, self.elipsoide())
+    }
+}
+
+fn geocentrico(lat: f64, lon: f64, el: Elipsoide) -> (f64, f64, f64) {
+    let e2 = el.f * (2.0 - el.f);
+    let (p, l) = (lat.to_radians(), lon.to_radians());
+    let n = el.a / (1.0 - e2 * p.sin().powi(2)).sqrt();
+    (n * p.cos() * l.cos(), n * p.cos() * l.sin(), n * (1.0 - e2) * p.sin())
+}
+
+fn geodesico(x: f64, y: f64, z: f64, el: Elipsoide) -> (f64, f64) {
+    let e2 = el.f * (2.0 - el.f);
+    let p = (x * x + y * y).sqrt();
+    let mut lat = (z / (p * (1.0 - e2))).atan();
+    for _ in 0..10 {
+        let n = el.a / (1.0 - e2 * lat.sin().powi(2)).sqrt();
+        lat = ((z + e2 * n * lat.sin()) / p).atan();
+    }
+    (lat.to_degrees(), y.atan2(x).to_degrees())
+}
+
+/// UTM no datum indicado -> (lat, lon) SIRGAS 2000.
+pub fn utm_datum_para_sirgas(e: f64, n: f64, zona: u8, sul: bool, datum: Datum) -> (f64, f64) {
+    let (la, lo) = utm_para_geo_el(e, n, zona, sul, datum.elipsoide());
+    datum.para_sirgas(la, lo)
+}
+
+/// (lat, lon) SIRGAS 2000 -> UTM no datum indicado.
+pub fn sirgas_para_utm_datum(lat: f64, lon: f64, zona: u8, sul: bool, datum: Datum) -> (f64, f64) {
+    let (la, lo) = datum.de_sirgas(lat, lon);
+    geo_para_utm_el(la, lo, zona, sul, datum.elipsoide())
+}
+
+#[allow(dead_code)]
+pub fn geo_para_utm(lat: f64, lon: f64, zona: u8, sul: bool) -> (f64, f64) {
+    geo_para_utm_el(lat, lon, zona, sul, GRS80)
+}
+
+#[allow(dead_code)]
+pub fn utm_para_geo(e: f64, n: f64, zona: u8, sul: bool) -> (f64, f64) {
+    utm_para_geo_el(e, n, zona, sul, GRS80)
 }
 
 /// Zona UTM a partir da longitude.
@@ -19,8 +134,8 @@ fn meridiano_central(zona: u8) -> f64 {
 }
 
 /// (lat, lon) graus -> (E, N) metros na zona indicada.
-pub fn geo_para_utm(lat: f64, lon: f64, zona: u8, sul: bool) -> (f64, f64) {
-    let e2 = e2();
+pub fn geo_para_utm_el(lat: f64, lon: f64, zona: u8, sul: bool, el: Elipsoide) -> (f64, f64) {
+    let (A, e2) = (el.a, el.f * (2.0 - el.f));
     let ep2 = e2 / (1.0 - e2);
     let phi = lat.to_radians();
     let lam = (lon - meridiano_central(zona)).to_radians();
@@ -51,8 +166,8 @@ pub fn geo_para_utm(lat: f64, lon: f64, zona: u8, sul: bool) -> (f64, f64) {
 }
 
 /// (E, N) metros -> (lat, lon) graus.
-pub fn utm_para_geo(e: f64, n: f64, zona: u8, sul: bool) -> (f64, f64) {
-    let e2 = e2();
+pub fn utm_para_geo_el(e: f64, n: f64, zona: u8, sul: bool, el: Elipsoide) -> (f64, f64) {
+    let (A, e2) = (el.a, el.f * (2.0 - el.f));
     let ep2 = e2 / (1.0 - e2);
     let x = e - 500_000.0;
     let y = if sul { n - 10_000_000.0 } else { n };
@@ -124,5 +239,20 @@ mod testes {
         assert!((n - 7_394_600.0).abs() < 300.0, "N={n}");
         let (la, lo) = utm_para_geo(e, n, z, true);
         assert!((la - lat).abs() < 1e-6 && (lo - lon).abs() < 1e-6);
+    }
+    #[test]
+    fn datums() {
+        // SAD69 -> SIRGAS desloca ~ 60 m na região Sudeste; ida e volta deve fechar.
+        let (lat, lon) = (-23.5503, -46.6340);
+        for d in [Datum::Sad69, Datum::CorregoAlegre] {
+            let (a, b) = d.para_sirgas(lat, lon);
+            let dist = distancia(lat, lon, a, b);
+            assert!(dist > 20.0 && dist < 120.0, "{d:?} {dist}");
+            let (c, e) = d.de_sirgas(a, b);
+            assert!((c - lat).abs() < 1e-8 && (e - lon).abs() < 1e-8);
+            let (ee, nn) = sirgas_para_utm_datum(lat, lon, 23, true, d);
+            let (x, y) = utm_datum_para_sirgas(ee, nn, 23, true, d);
+            assert!(distancia(lat, lon, x, y) < 0.01);
+        }
     }
 }

@@ -237,3 +237,29 @@ mod testes {
         assert!(s.contains("Obra: R&amp;D ok"), "{s}");
     }
 }
+
+/// Marcadores {{...}} encontrados no modelo e número de slides.
+pub fn marcadores(modelo: &Path) -> Result<(Vec<String>, usize)> {
+    let arq = abrir_zip(modelo)?;
+    let re_t = Regex::new(r"(?s)<a:t>(.*?)</a:t>|<a:t [^>]*>(.*?)</a:t>").unwrap();
+    let re_p = Regex::new(r"(?s)<a:p>.*?</a:p>|<a:p .*?</a:p>").unwrap();
+    let re_m = Regex::new(r"\{\{\s*([^}]+?)\s*\}\}").unwrap();
+    let mut achados: Vec<String> = vec![];
+    let mut slides = 0;
+    for (n, b) in &arq {
+        if !eh_slide(n) {
+            continue;
+        }
+        slides += 1;
+        let xml = String::from_utf8_lossy(b);
+        for p in re_p.find_iter(&xml) {
+            let txt: String = re_t.captures_iter(p.as_str()).map(|c| c.get(1).or(c.get(2)).unwrap().as_str().to_string()).collect();
+            for m in re_m.captures_iter(&txt) {
+                if !achados.contains(&m[1].to_string()) {
+                    achados.push(m[1].to_string());
+                }
+            }
+        }
+    }
+    Ok((achados, slides))
+}

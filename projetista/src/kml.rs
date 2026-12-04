@@ -143,3 +143,32 @@ pub fn ler_marcadores(kml: &str) -> Result<Vec<Marcador>> {
     }
     Ok(out)
 }
+
+/// Converte a geometria KML (Point/LineString/Polygon, também dentro de
+/// MultiGeometry) em GeoJSON, para pré-visualização no mapa.
+pub fn geometria_geojson(xml: &str) -> Option<serde_json::Value> {
+    let re = regex::Regex::new(r"(?s)<(?:\w+:)?(Point|LineString|LinearRing)\b.*?<(?:\w+:)?coordinates>(.*?)</").unwrap();
+    let mut geoms = vec![];
+    for c in re.captures_iter(xml) {
+        let pts: Vec<[f64; 2]> = c[2]
+            .split_whitespace()
+            .filter_map(|t| {
+                let v: Vec<f64> = t.split(',').filter_map(|x| x.parse().ok()).collect();
+                (v.len() >= 2).then(|| [v[0], v[1]])
+            })
+            .collect();
+        if pts.is_empty() {
+            continue;
+        }
+        geoms.push(match &c[1] {
+            "Point" => serde_json::json!({"type":"Point","coordinates":pts[0]}),
+            "LinearRing" => serde_json::json!({"type":"Polygon","coordinates":[pts]}),
+            _ => serde_json::json!({"type":"LineString","coordinates":pts}),
+        });
+    }
+    match geoms.len() {
+        0 => None,
+        1 => geoms.pop(),
+        _ => Some(serde_json::json!({"type":"GeometryCollection","geometries":geoms})),
+    }
+}

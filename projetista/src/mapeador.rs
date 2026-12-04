@@ -123,6 +123,7 @@ fn num_eq(val: &str, alvo: &Value) -> bool {
 
 pub struct Resultado {
     pub kml: String,
+    pub geojson: serde_json::Value,
     pub contagem: Vec<(String, usize)>,
 }
 
@@ -130,9 +131,19 @@ pub fn mapear(nome_doc: &str, marcadores: &[Marcador], regras: &Arquivo) -> Resu
     let mut pastas: Vec<(String, String, Vec<String>)> = vec![]; // nome, estilo, placemarks
     let mut usados = vec![false; marcadores.len()];
     let mut estilos = String::new();
+    let mut feicoes = vec![];
+    let mut feicao = |m: &Marcador, cor: &str, regra: &str| {
+        if let Some(g) = kml::geometria_geojson(&m.geometria) {
+            let mut p = serde_json::to_value(&m.campos).unwrap_or_default();
+            p["_cor"] = serde_json::json!(crate::ops::hex_de_kml(cor));
+            p["_regra"] = serde_json::json!(regra);
+            feicoes.push(serde_json::json!({"type":"Feature","geometry":g,"properties":p}));
+        }
+    };
     for (ri, r) in regras.regras.iter().enumerate() {
         let id = format!("r{ri}");
-        estilos += &kml::estilo(&id, &kml::cor_kml(r.cor.as_deref().unwrap_or(&kml::cor_de(&r.nome))));
+        let cor = kml::cor_kml(r.cor.as_deref().unwrap_or(&kml::cor_de(&r.nome)));
+        estilos += &kml::estilo(&id, &cor);
         let mut itens = vec![];
         for (i, m) in marcadores.iter().enumerate() {
             if regras.primeira_regra && usados[i] {
@@ -141,6 +152,7 @@ pub fn mapear(nome_doc: &str, marcadores: &[Marcador], regras: &Arquivo) -> Resu
             if avaliar(&r.se, &m.campos).with_context(|| format!("regra \"{}\"", r.nome))? {
                 usados[i] = true;
                 let rot = r.rotulo.as_ref().and_then(|c| m.campos.get(c)).unwrap_or(&m.nome);
+                feicao(m, &cor, &r.nome);
                 itens.push(placemark(rot, &id, m));
             }
         }
@@ -148,7 +160,15 @@ pub fn mapear(nome_doc: &str, marcadores: &[Marcador], regras: &Arquivo) -> Resu
     }
     if regras.manter_resto {
         estilos += &kml::estilo("resto", "ff9e9e9e");
-        let itens = marcadores.iter().enumerate().filter(|(i, _)| !usados[*i]).map(|(_, m)| placemark(&m.nome, "resto", m)).collect();
+        let itens = marcadores
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !usados[*i])
+            .map(|(_, m)| {
+                feicao(m, "ff9e9e9e", "Outros");
+                placemark(&m.nome, "resto", m)
+            })
+            .collect();
         pastas.push(("Outros (sem regra)".into(), "resto".into(), itens));
     }
     let mut corpo = estilos;
@@ -157,7 +177,11 @@ pub fn mapear(nome_doc: &str, marcadores: &[Marcador], regras: &Arquivo) -> Resu
         contagem.push((nome.clone(), itens.len()));
         corpo += &format!("<Folder><name>{} ({})</name>\n{}</Folder>\n", esc(nome), itens.len(), itens.join(""));
     }
-    Ok(Resultado { kml: kml::documento(nome_doc, &corpo), contagem })
+    Ok(Resultado {
+        kml: kml::documento(nome_doc, &corpo),
+        geojson: serde_json::json!({"type":"FeatureCollection","features":feicoes}),
+        contagem,
+    })
 }
 
 fn placemark(nome: &str, estilo: &str, m: &Marcador) -> String {

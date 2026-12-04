@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projetista</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --bg:#f4f6fb; --card:#fff; --ink:#151a2d; --muted:#6b7290; --line:#e3e7f1;
+  --pri:#4f46e5; --pri2:#7c3aed; --ok:#10b981; --err:#ef4444; --side:#0f1426;
+  --r:14px; --sh:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:15px/1.5 "Inter","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);display:flex}
+aside{width:250px;background:var(--side);color:#c9cee3;padding:22px 14px;display:flex;flex-direction:column;gap:4px;flex-shrink:0}
+.logo{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:18px;padding:4px 10px 22px}
+.logo i{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--pri),var(--pri2));display:grid;place-items:center;font-style:normal}
+nav button{all:unset;display:flex;gap:12px;align-items:center;padding:11px 12px;border-radius:10px;cursor:pointer;font-weight:500;width:100%;box-sizing:border-box}
+nav button:hover{background:#1b2240;color:#fff}
+nav button.ativo{background:linear-gradient(135deg,rgba(79,70,229,.35),rgba(124,58,237,.25));color:#fff}
+nav svg{width:19px;height:19px;flex-shrink:0}
+aside .rodape{margin-top:auto;font-size:12px;color:#6c7393;padding:10px}
+main{flex:1;overflow:auto;padding:34px 40px 60px}
+h1{margin:0 0 4px;font-size:26px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 26px}
+.tela{display:none;max-width:1180px}
+.tela.ativa{display:block;animation:surge .25s ease}
+@keyframes surge{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+.grade{display:grid;grid-template-columns:minmax(360px,490px) 1fr;gap:22px;align-items:start}
+.grade2{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+@media(max-width:1000px){.grade,.grade2{grid-template-columns:1fr}aside{width:70px}aside span,.logo b,aside .rodape{display:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:22px}
+.card h3{margin:0 0 14px;font-size:15px}
+label.campo{display:block;font-size:13px;font-weight:600;color:#39405c;margin:14px 0 6px}
+input[type=text],input[type=number],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fbfcfe;color:var(--ink);transition:.15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px rgba(79,70,229,.15);background:#fff}
+textarea{font-family:ui-monospace,Consolas,monospace;font-size:13px;min-height:90px}
+.linha{display:flex;gap:10px}.linha>*{flex:1}
+.drop{border:2px dashed #c9cfe2;border-radius:var(--r);padding:26px 16px;text-align:center;cursor:pointer;transition:.2s;background:#fafbff;color:var(--muted)}
+.drop:hover,.drop.sobre{border-color:var(--pri);background:#f1f0ff;color:var(--pri)}
+.drop b{display:block;color:var(--ink);font-size:15px;margin-bottom:2px}
+.drop.cheio{border-style:solid;border-color:var(--ok);background:#effcf6;color:#0b7a55}
+.drop svg{width:30px;height:30px;margin-bottom:6px}
+.btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border-radius:11px;font-weight:600;cursor:pointer;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;box-shadow:0 6px 16px rgba(79,70,229,.3);transition:.15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 10px 22px rgba(79,70,229,.35)}
+.btn.cheio{width:100%;margin-top:20px}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.btn.sec:hover{border-color:var(--pri);color:var(--pri)}
+.btn.peq{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn.verde{background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 6px 16px rgba(16,185,129,.3)}
+.btn[disabled]{opacity:.55;pointer-events:none}
+.gira{width:16px;height:16px;border:2px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;animation:g .7s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.chip{padding:5px 11px;border-radius:999px;font-size:12.5px;border:1px solid var(--line);background:#fff;cursor:pointer;user-select:none;display:inline-flex;gap:6px;align-items:center}
+.chip.on{background:#eef0ff;border-color:#c7c9ff;color:#3730a3}
+.chip .pt{width:9px;height:9px;border-radius:50%}
+.chip.ruim{background:#fff1f2;border-color:#fecdd3;color:#be123c}
+details{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--muted)}
+.check{display:flex;gap:9px;align-items:center;margin-top:12px;font-size:14px;cursor:pointer}
+.check input{width:17px;height:17px;accent-color:var(--pri)}
+.mapa{height:470px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#e9edf5}
+.vazio{height:100%;display:grid;place-items:center;color:var(--muted);text-align:center;padding:30px}
+.log{margin-top:14px;font-size:13.5px;display:flex;flex-direction:column;gap:6px}
+.log div{padding:9px 12px;border-radius:9px;background:#f3f5fa}
+.log .erro{background:#fef2f2;color:#b91c1c}
+.log .ok{background:#ecfdf5;color:#047857}
+.resultado{display:none;margin-top:16px;gap:10px;align-items:center;justify-content:space-between;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px 14px}
+.resultado.vis{display:flex}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.regra{border:1px solid var(--line);border-left:5px solid var(--pri);border-radius:12px;padding:14px;margin-bottom:12px;background:#fcfcff}
+.regra-top{display:flex;gap:8px;align-items:center}
+.regra-top input[type=text]{font-weight:600}
+input[type=color]{width:42px;height:40px;border:1px solid var(--line);border-radius:10px;padding:3px;background:#fff;cursor:pointer;flex:0 0 42px}
+.cond{display:grid;grid-template-columns:1fr 1fr 1fr 28px;gap:7px;margin-top:8px}
+.x{all:unset;cursor:pointer;color:#9aa1bb;display:grid;place-items:center;border-radius:8px}
+.x:hover{background:#fee2e2;color:var(--err)}
+.mini{font-size:12.5px;color:var(--muted)}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;background:#eef0ff;color:#3730a3;font-size:12px;font-weight:600}
+.ferr{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:22px}
+.toast{position:fixed;right:24px;bottom:24px;background:#111827;color:#fff;padding:13px 18px;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.25);transform:translateY(120px);transition:.3s;max-width:420px;z-index:9999}
+.toast.vis{transform:none}.toast.erro{background:#b91c1c}
+.radio{display:flex;gap:10px;margin-top:6px}
+.radio label{flex:1;border:1px solid var(--line);border-radius:11px;padding:12px;cursor:pointer;font-size:13.5px}
+.radio input{accent-color:var(--pri);margin-right:6px}
+.radio label:has(input:checked){border-color:var(--pri);background:#f4f3ff}
+</style>
+</head>
+<body>
+<aside>
+  <div class="logo"><i>◆</i><b>Projetista</b></div>
+  <nav>
+    <button data-t="cad" class="ativo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>CAD → KMZ</span></button>
+    <button data-t="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18M6 12h12M10 19h4"/></svg><span>Mapeador de KMZ</span></button>
+    <button data-t="ppt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Apresentações</span></button>
+    <button data-t="fer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Ferramentas</span></button>
+  </nav>
+  <div class="rodape">Tudo roda no seu computador.<br>Só o endereço é consultado no OpenStreetMap.</div>
+</aside>
+
+<main>
+<!-- ============ CAD → KMZ ============ -->
+<section class="tela ativa" id="cad">
+  <h1>CAD → KMZ</h1>
+  <p class="sub">Converta DWG ou DXF para o Google Earth. Informe o endereço da obra e o desenho cai no lugar certo — nada de pontos no oceano.</p>
+  <div class="grade">
+    <div class="card">
+      <div class="drop" id="cad-drop" data-aceita=".dwg,.dxf"></div>
+      <div id="cad-camadas-box" style="display:none">
+        <label class="campo">Camadas <span class="mini">(clique para incluir/excluir)</span></label>
+        <div class="chips" id="cad-camadas"></div>
+      </div>
+      <label class="campo">Endereço da obra</label>
+      <input type="text" id="cad-end" placeholder="Rua, número, bairro, cidade">
+      <label class="campo">Datum do desenho</label>
+      <select id="cad-datum">
+        <option value="sirgas2000">SIRGAS 2000 / WGS84 (atual)</option>
+        <option value="sad69">SAD69 (desenhos antigos)</option>
+        <option value="corregoalegre">Córrego Alegre (muito antigos)</option>
+      </select>
+      <details>
+        <summary>Opções avançadas</summary>
+        <label class="campo">Ou coordenada de referência (lat, lon)</label>
+        <input type="text" id="cad-latlon" placeholder="-23.5505, -46.6333">
+        <div class="linha">
+          <div><label class="campo">Zona UTM</label><input type="number" id="cad-zona" placeholder="automática" min="1" max="60"></div>
+          <div><label class="campo">Hemisfério</label><select id="cad-hem"><option value="">Automático</option><option value="S">Sul</option><option value="N">Norte</option></select></div>
+        </div>
+        <label class="campo">Distância máxima até o endereço (km)</label>
+        <input type="number" id="cad-tol" value="30" min="1">
+        <label class="check"><input type="checkbox" id="cad-local"> Desenho em coordenadas locais (centralizar no endereço)</label>
+        <label class="check"><input type="checkbox" id="cad-semtx"> Não exportar textos</label>
+      </details>
+      <button class="btn cheio" id="cad-ir">Converter para KMZ</button>
+      <div class="log" id="cad-log"></div>
+      <div class="resultado" id="cad-res"></div>
+    </div>
+    <div class="card" style="padding:10px"><div class="mapa" id="cad-mapa"><div class="vazio">A pré-visualização aparece aqui depois da conversão.<br>Confira se o desenho caiu no lugar certo antes de enviar.</div></div></div>
+  </div>
+</section>
+
+<!-- ============ MAPEADOR ============ -->
+<section class="tela" id="map">
+  <h1>Mapeador de KMZ</h1>
+  <p class="sub">Separe e pinte os itens de um KMZ por regras: <i>"camada é POSTES <b>e</b> estado está em ruim, crítico"</i>.</p>
+  <div class="grade">
+    <div class="card">
+      <div class="drop" id="map-drop" data-aceita=".kmz,.kml"></div>
+      <div id="map-info" class="mini" style="margin-top:10px"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px">
+        <h3 style="margin:0">Regras</h3>
+        <div style="display:flex;gap:6px">
+          <button class="btn sec peq" id="map-abrir">Abrir regras</button>
+          <button class="btn sec peq" id="map-salvar">Salvar regras</button>
+        </div>
+      </div>
+      <p class="mini" style="margin:4px 0 12px">Regras de cima têm prioridade. Use <b>_tabela</b>, <b>_pasta</b> e <b>_nome</b> para filtrar por tabela, pasta ou nome.</p>
+      <div id="regras"></div>
+      <button class="btn sec cheio" style="margin-top:4px" id="map-nova">+ Nova regra</button>
+      <label class="check"><input type="checkbox" id="map-primeira" checked> Cada item entra só na primeira regra que combinar</label>
+      <label class="check"><input type="checkbox" id="map-resto" checked> Manter itens sem regra na pasta "Outros"</label>
+      <button class="btn cheio" id="map-ir">Aplicar regras</button>
+      <div class="log" id="map-log"></div>
+      <div class="resultado" id="map-res"></div>
+    </div>
+    <div>
+      <div class="card" style="padding:10px"><div class="mapa" id="map-mapa"><div class="vazio">Abra um KMZ, crie as regras e veja o resultado colorido aqui.</div></div></div>
+      <div class="card" id="map-tab" style="margin-top:22px;display:none"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ APRESENTAÇÕES ============ -->
+<section class="tela" id="ppt">
+  <h1>Apresentações</h1>
+  <p class="sub">Escreva <span class="tag">{{campo}}</span> no PowerPoint modelo e preencha com uma planilha (CSV do Excel) ou JSON.</p>
+  <div class="grade2">
+    <div class="card">
+      <h3>1. Modelo PowerPoint</h3>
+      <div class="drop" id="ppt-modelo" data-aceita=".pptx"></div>
+      <div id="ppt-marc"></div>
+      <h3 style="margin-top:22px">2. Dados</h3>
+      <div class="drop" id="ppt-dados" data-aceita=".csv,.json,.txt"></div>
+      <div id="ppt-cols"></div>
+    </div>
+    <div class="card">
+      <h3>3. Como gerar</h3>
+      <div class="radio">
+        <label><input type="radio" name="ppt-modo" value="varios" checked><b>Um arquivo por linha</b><br><span class="mini">Ex.: uma proposta por cliente</span></label>
+        <label><input type="radio" name="ppt-modo" value="rep"><b>Um arquivo, slide repetido</b><br><span class="mini">Ex.: um slide por poste</span></label>
+      </div>
+      <div id="ppt-op-varios">
+        <label class="campo">Nome dos arquivos</label>
+        <input type="text" id="ppt-nome" value="apresentacao_{{_n}}.pptx">
+        <p class="mini">Use campos da planilha, ex.: <code>Proposta_{{cliente}}.pptx</code></p>
+      </div>
+      <div id="ppt-op-rep" style="display:none">
+        <label class="campo">Slide que se repete</label>
+        <select id="ppt-slide"><option value="1">Slide 1</option></select>
+        <p class="mini">Os demais slides (capa, fim) usam a primeira linha e <span class="tag">{{total_itens}}</span>.</p>
+      </div>
+      <button class="btn cheio" id="ppt-ir">Gerar apresentações</button>
+      <div class="log" id="ppt-log"></div>
+      <div class="resultado" id="ppt-res"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FERRAMENTAS ============ -->
+<section class="tela" id="fer">
+  <h1>Ferramentas</h1>
+  <p class="sub">Atalhos do dia a dia.</p>
+  <div class="ferr">
+    <div class="card">
+      <h3>📍 Converter coordenadas</h3>
+      <div class="linha">
+        <input type="text" id="co-txt" placeholder="-23.55, -46.63  ou  333400 7394600 23S" style="flex:2">
+        <select id="co-datum"><option value="sirgas2000">SIRGAS 2000</option><option value="sad69">SAD69</option><option value="corregoalegre">Córrego Alegre</option></select>
+      </div>
+      <button class="btn cheio" id="co-ir">Converter</button>
+      <div id="co-res"></div>
+    </div>
+    <div class="card">
+      <h3>🏠 Endereço → coordenadas</h3>
+      <input type="text" id="ge-end" placeholder="Av. Paulista, 1000, São Paulo">
+      <button class="btn cheio" id="ge-ir">Buscar</button>
+      <div id="ge-res"></div>
+    </div>
+    <div class="card">
+      <h3>📏 Quantitativo do desenho</h3>
+      <p class="mini" style="margin-top:-8px">Extensão de rede por camada, áreas e contagem de blocos.</p>
+      <div class="drop" id="qt-drop" data-aceita=".dwg,.dxf"></div>
+      <label class="campo">Unidade do desenho</label>
+      <select id="qt-esc"><option value="1">Metros</option><option value="0.01">Centímetros</option><option value="0.001">Milímetros</option></select>
+      <button class="btn cheio" id="qt-ir">Calcular</button>
+      <div id="qt-res"></div>
+    </div>
+    <div class="card">
+      <h3>📊 Planilha de pontos → KMZ</h3>
+      <div class="drop" id="cv-drop" data-aceita=".csv,.txt,.json"></div>
+      <div id="cv-op" style="display:none">
+        <div class="linha">
+          <div><label class="campo">Coordenadas em</label><select id="cv-tipo"><option value="geo">Lat / Lon</option><option value="utm">UTM (E / N)</option></select></div>
+          <div><label class="campo">Datum</label><select id="cv-datum"><option value="sirgas2000">SIRGAS 2000</option><option value="sad69">SAD69</option><option value="corregoalegre">Córrego Alegre</option></select></div>
+        </div>
+        <div class="linha">
+          <div><label class="campo" id="cv-la">Coluna latitude</label><select id="cv-a"></select></div>
+          <div><label class="campo" id="cv-lb">Coluna longitude</label><select id="cv-b"></select></div>
+        </div>
+        <div class="linha" id="cv-utm" style="display:none">
+          <div><label class="campo">Zona</label><input type="number" id="cv-zona" value="23"></div>
+          <div><label class="campo">Hemisfério</label><select id="cv-hem"><option value="S">Sul</option><option value="N">Norte</option></select></div>
+        </div>
+        <div class="linha">
+          <div><label class="campo">Nome do ponto</label><select id="cv-nome"></select></div>
+          <div><label class="campo">Agrupar/colorir por</label><select id="cv-grp"></select></div>
+        </div>
+      </div>
+      <button class="btn cheio" id="cv-ir">Gerar KMZ</button>
+      <div class="log" id="cv-log"></div>
+      <div class="resultado" id="cv-res"></div>
+      <div class="mapa" id="cv-mapa" style="height:300px;margin-top:14px;display:none"></div>
+    </div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---------- navegação ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('ativo', x === b));
+  document.querySelectorAll('.tela').forEach(t => t.classList.toggle('ativa', t.id === b.dataset.t));
+  setTimeout(() => Object.values(mapas).forEach(m => m.invalidateSize()), 50);
+});
+
+function toast(msg, erro) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast vis' + (erro ? ' erro' : '');
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast', 4200);
+}
+
+async function api(rota, corpo) {
+  const r = await fetch('/api/' + rota, {method: 'POST', body: JSON.stringify(corpo)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.erro || 'erro');
+  return j;
+}
+
+async function ocupado(btn, fn) {
+  const txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="gira"></span> Processando…';
+  try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; btn.innerHTML = txt; }
+}
+
+// ---------- arquivos ----------
+const arquivos = {};
+function lerArquivo(f) {
+  return new Promise((ok, erro) => {
+    const r = new FileReader();
+    r.onload = () => ok({nome: f.name, b64: r.result.split(',')[1]});
+    r.onerror = erro; r.readAsDataURL(f);
+  });
+}
+const icone = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>';
+function dropzone(id, aoCarregar) {
+  const el = document.getElementById(id), aceita = el.dataset.aceita;
+  const pad = () => el.innerHTML = `${icone}<b>Arraste o arquivo aqui</b>ou clique para escolher (${aceita.replaceAll(',', ', ')})`;
+  pad();
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = aceita; inp.hidden = true; document.body.appendChild(inp);
+  const usar = async f => {
+    if (!f) return;
+    arquivos[id] = await lerArquivo(f);
+    el.classList.add('cheio');
+    el.innerHTML = `✓ <b>${esc(f.name)}</b>${(f.size / 1024 / 1024).toFixed(2)} MB — clique para trocar`;
+    if (aoCarregar) try { await aoCarregar(arquivos[id]); } catch (e) { toast(e.message, true); }
+  };
+  el.onclick = () => inp.click();
+  inp.onchange = () => usar(inp.files[0]);
+  el.ondragover = e => { e.preventDefault(); el.classList.add('sobre'); };
+  el.ondragleave = () => el.classList.remove('sobre');
+  el.ondrop = e => { e.preventDefault(); el.classList.remove('sobre'); usar(e.dataTransfer.files[0]); };
+}
+function baixar(a) {
+  const bin = atob(a.b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([u]));
+  const l = document.createElement('a'); l.href = url; l.download = a.nome; l.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function mostrarResultado(id, arq) {
+  const el = $(id);
+  el.innerHTML = `<span>📦 <b>${esc(arq.nome)}</b></span>`;
+  const b = document.createElement('button'); b.className = 'btn verde peq'; b.textContent = 'Baixar';
+  b.onclick = () => baixar(arq); el.appendChild(b); el.classList.add('vis');
+  baixar(arq);
+}
+function log(id, linhas, tipo) {
+  $(id).innerHTML = linhas.map(l => `<div class="${tipo || ''}">${esc(l)}</div>`).join('');
+}
+
+// ---------- mapa ----------
+const mapas = {};
+function mostrarMapa(id, geojson) {
+  const el = document.getElementById(id);
+  if (typeof L === 'undefined') { el.innerHTML = '<div class="vazio">Mapa indisponível sem internet — o arquivo foi gerado normalmente.</div>'; return; }
+  el.style.display = '';
+  if (!mapas[id]) {
+    el.innerHTML = '';
+    const m = L.map(el, {zoomControl: true});
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 20, attribution: 'Esri'});
+    const ruas = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'});
+    ruas.addTo(m);
+    L.control.layers({'Ruas': ruas, 'Satélite': sat}).addTo(m);
+    mapas[id] = m;
+  }
+  const m = mapas[id];
+  if (m._camada) m.removeLayer(m._camada);
+  m._camada = L.geoJSON(geojson, {
+    style: f => ({color: f.properties._cor || '#4f46e5', weight: 3, fillOpacity: .25}),
+    pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 6, color: '#fff', weight: 2, fillColor: f.properties._cor || '#4f46e5', fillOpacity: 1}),
+    onEachFeature: (f, l) => {
+      const p = Object.entries(f.properties).filter(([k]) => !k.startsWith('_') || k === '_regra' || k === '_tabela');
+      l.bindPopup(`<b>${esc(f.properties._nome || '')}</b><table>${p.map(([k, v]) => `<tr><td style="color:#6b7290">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`);
+    }
+  }).addTo(m);
+  setTimeout(() => { m.invalidateSize(); try { m.fitBounds(m._camada.getBounds(), {padding: [30, 30], maxZoom: 18}); } catch (e) { m.setView([-15, -50], 4); } }, 60);
+}
+
+// ---------- CAD → KMZ ----------
+let camadasSel = new Set();
+dropzone('cad-drop', async a => {
+  const j = await api('camadas', {arquivo: a});
+  camadasSel = new Set(j.camadas.map(c => c[0]));
+  $('#cad-camadas-box').style.display = '';
+  $('#cad-camadas').innerHTML = j.camadas.map(([c, n]) => `<span class="chip on" data-c="${esc(c)}">${esc(c)} <span class="mini">${n}</span></span>`).join('');
+  document.querySelectorAll('#cad-camadas .chip').forEach(ch => ch.onclick = () => {
+    ch.classList.toggle('on');
+    ch.classList.contains('on') ? camadasSel.add(ch.dataset.c) : camadasSel.delete(ch.dataset.c);
+  });
+});
+$('#cad-ir').onclick = e => ocupado(e.currentTarget, async () => {
+  if (!arquivos['cad-drop']) throw new Error('Escolha o arquivo DWG ou DXF');
+  const todas = document.querySelectorAll('#cad-camadas .chip').length;
+  const j = await api('cad-kmz', {
+    arquivo: arquivos['cad-drop'], endereco: $('#cad-end').value, latlon: $('#cad-latlon').value,
+    zona: $('#cad-zona').value, hemisferio: $('#cad-hem').value, tolerancia_km: +$('#cad-tol').value || 30,
+    local: $('#cad-local').checked, sem_textos: $('#cad-semtx').checked, datum: $('#cad-datum').value,
+    camadas: camadasSel.size === todas ? [] : [...camadasSel],
+  });
+  log('#cad-log', j.log, 'ok');
+  mostrarMapa('cad-mapa', j.geojson);
+  mostrarResultado('#cad-res', j.arquivo);
+});
+
+// ---------- Mapeador ----------
+const OPS = [['igual', 'é igual a'], ['diferente', 'é diferente de'], ['em', 'está no grupo'], ['fora', 'não está no grupo'],
+  ['contem', 'contém'], ['comeca', 'começa com'], ['maior', 'maior que'], ['menor', 'menor que'],
+  ['maior_igual', 'maior ou igual'], ['menor_igual', 'menor ou igual'], ['vazio', 'está vazio'], ['regex', 'regex']];
+let campos = {}, regras = [];
+const CORES = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
+
+dropzone('map-drop', async a => {
+  const j = await api('kmz-campos', {arquivo: a});
+  campos = j.campos;
+  $('#map-info').innerHTML = `<b>${j.total}</b> itens · ${Object.keys(campos).length} campos: ` +
+    Object.keys(campos).map(c => `<span class="tag" style="margin:2px">${esc(c)}</span>`).join(' ');
+  if (!regras.length) novaRegra();
+  desenharRegras();
+});
+
+function novaRegra() {
+  regras.push({nome: 'Regra ' + (regras.length + 1), cor: CORES[regras.length % CORES.length], modo: 'e', rotulo: '', conds: [{campo: '', op: 'igual', valor: ''}]});
+}
+function desenharRegras() {
+  const nomes = Object.keys(campos);
+  const optCampos = sel => '<option value="">campo…</option>' + nomes.map(n => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('#regras').innerHTML = regras.map((r, i) => `
+  <div class="regra" style="border-left-color:${r.cor}">
+    <div class="regra-top">
+      <input type="color" value="${r.cor}" data-i="${i}" data-k="cor">
+      <input type="text" value="${esc(r.nome)}" data-i="${i}" data-k="nome">
+      <button class="x" title="Excluir regra" data-del="${i}">✕</button>
+    </div>
+    ${r.raw ? `<label class="campo">Condição (JSON avançado)</label><textarea data-i="${i}" data-k="raw">${esc(JSON.stringify(r.raw, null, 1))}</textarea>` : `
+    <div class="linha" style="margin-top:8px">
+      <select data-i="${i}" data-k="modo"><option value="e" ${r.modo === 'e' ? 'selected' : ''}>Todas as condições (E)</option><option value="ou" ${r.modo === 'ou' ? 'selected' : ''}>Qualquer condição (OU)</option></select>
+      <select data-i="${i}" data-k="rotulo"><option value="">Rótulo: nome original</option>${nomes.map(n => `<option ${n === r.rotulo ? 'selected' : ''} value="${esc(n)}">Rótulo: ${esc(n)}</option>`).join('')}</select>
+    </div>
+    ${r.conds.map((c, j) => `
+      <div class="cond">
+        <select data-i="${i}" data-j="${j}" data-k="campo">${optCampos(c.campo)}${c.campo && !nomes.includes(c.campo) ? `<option selected>${esc(c.campo)}</option>` : ''}</select>
+        <select data-i="${i}" data-j="${j}" data-k="op">${OPS.map(([v, t]) => `<option value="${v}" ${v === c.op ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        ${c.op === 'vazio' ? '<span></span>' : `<input type="text" list="vl-${i}-${j}" data-i="${i}" data-j="${j}" data-k="valor" value="${esc(c.valor)}" placeholder="${c.op === 'em' || c.op === 'fora' ? 'valor1, valor2, …' : 'valor'}">
+        <datalist id="vl-${i}-${j}">${(campos[c.campo] || []).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`}
+        <button class="x" data-i="${i}" data-dc="${j}" title="Remover condição">✕</button>
+      </div>`).join('')}
+    <button class="btn sec peq" style="margin-top:9px" data-nc="${i}">+ condição</button>`}
+  </div>`).join('');
+  document.querySelectorAll('#regras [data-k]').forEach(el => el.oninput = el.onchange = () => {
+    const r = regras[el.dataset.i], k = el.dataset.k;
+    if (el.dataset.j !== undefined) {
+      r.conds[el.dataset.j][k] = el.value;
+      if (k !== 'valor') desenharRegras();
+    } else if (k === 'raw') {
+      try { r.raw = JSON.parse(el.value); el.style.borderColor = ''; } catch (e) { el.style.borderColor = 'var(--err)'; }
+    } else {
+      r[k] = el.value;
+      if (k === 'cor') el.closest('.regra').style.borderLeftColor = el.value;
+    }
+  });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { regras.splice(b.dataset.del, 1); desenharRegras(); });
+  document.querySelectorAll('[data-nc]').forEach(b => b.onclick = () => { regras[b.dataset.nc].conds.push({campo: '', op: 'igual', valor: ''}); desenharRegras(); });
+  document.querySelectorAll('[data-dc]').forEach(b => b.onclick = () => { regras[b.dataset.i].conds.splice(b.dataset.dc, 1); desenharRegras(); });
+}
+function condJson(c) {
+  let v = c.valor;
+  if (c.op === 'em' || c.op === 'fora') v = c.valor.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+  else if (c.op === 'vazio') v = true;
+  else if (['maior', 'menor', 'maior_igual', 'menor_igual'].includes(c.op)) v = parseFloat(String(c.valor).replace(',', '.'));
+  return {campo: c.campo, [c.op]: v};
+}
+function regrasJson() {
+  return {
+    primeira_regra: $('#map-primeira').checked, manter_resto: $('#map-resto').checked,
+    regras: regras.map(r => ({
+      nome: r.nome, cor: r.cor, rotulo: r.rotulo || undefined,
+      se: r.raw || {[r.modo]: r.conds.filter(c => c.campo).map(condJson)},
+    })),
+  };
+}
+function importarRegras(j) {
+  $('#map-primeira').checked = !!j.primeira_regra;
+  $('#map-resto').checked = j.manter_resto !== false;
+  regras = (j.regras || []).map((r, i) => {
+    const base = {nome: r.nome, cor: r.cor && r.cor.startsWith('#') ? r.cor : CORES[i % CORES.length], rotulo: r.rotulo || '', modo: 'e', conds: []};
+    const se = r.se || {}, modo = se.e ? 'e' : se.ou ? 'ou' : null;
+    const lista = modo ? se[modo] : [se];
+    const simples = lista.every(c => c.campo && Object.keys(c).length === 2);
+    if (!simples) return {...base, raw: se};
+    base.modo = modo || 'e';
+    base.conds = lista.map(c => {
+      const op = Object.keys(c).find(k => k !== 'campo');
+      return {campo: c.campo, op, valor: Array.isArray(c[op]) ? c[op].join(', ') : String(c[op])};
+    });
+    return base;
+  });
+  desenharRegras();
+}
+$('#map-nova').onclick = () => { novaRegra(); desenharRegras(); };
+$('#map-salvar').onclick = () => {
+  const s = JSON.stringify(regrasJson(), null, 2);
+  baixar({nome: 'regras.json', b64: btoa(unescape(encodeURIComponent(s)))});
+};
+$('#map-abrir').onclick = () => {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json';
+  inp.onchange = async () => { try { importarRegras(JSON.parse(await inp.files[0].text())); toast('Regras carregadas'); } catch (e) { toast('Arquivo de regras inválido', true); } };
+  inp.click();
+};
+$('#map-ir').onclick = e => ocupado(e.currentTarget, async () => {
+  if (!arquivos['map-drop']) throw new Error('Escolha o arquivo KMZ');
+  const j = await api('mapear', {arquivo: arquivos['map-drop'], regras: regrasJson()});
+  const cor = Object.fromEntries(regras.map(r => [r.nome, r.cor]));
+  $('#map-tab').style.display = '';
+  $('#map-tab').innerHTML = '<h3>Resultado</h3><table><tr><th>Regra</th><th class="num">Itens</th></tr>' +
+    j.contagem.map(([n, c]) => `<tr><td><span class="chip" style="cursor:default"><span class="pt" style="background:${cor[n] || '#9e9e9e'}"></span>${esc(n)}</span></td><td class="num">${c}</td></tr>`).join('') + '</table>';
+  mostrarMapa('map-mapa', j.geojson);
+  mostrarResultado('#map-res', j.arquivo);
+});
+
+// ---------- Apresentações ----------
+let marcadores = [], colunas = [];
+function conferir() {
+  if (!marcadores.length) return;
+  const cols = new Set([...colunas.map(c => c.toLowerCase()), '_n', 'total_itens']);
+  $('#ppt-marc').innerHTML = `<p class="mini" style="margin-top:10px">Campos no modelo${colunas.length ? ' (vermelho = não existe na planilha)' : ''}:</p><div class="chips">` +
+    marcadores.map(m => `<span class="chip ${colunas.length && !cols.has(m.toLowerCase()) ? 'ruim' : 'on'}">{{${esc(m)}}}</span>`).join('') + '</div>';
+}
+dropzone('ppt-modelo', async a => {
+  const j = await api('pptx-info', {modelo: a});
+  marcadores = j.marcadores;
+  $('#ppt-slide').innerHTML = Array.from({length: j.slides}, (_, i) => `<option value="${i + 1}" ${i === Math.min(1, j.slides - 1) ? 'selected' : ''}>Slide ${i + 1}</option>`).join('');
+  if (!marcadores.length) $('#ppt-marc').innerHTML = '<div class="log"><div class="erro">Nenhum {{campo}} encontrado no modelo.</div></div>';
+  conferir();
+});
+dropzone('ppt-dados', async a => {
+  const j = await api('dados-info', {dados: a});
+  colunas = j.colunas;
+  $('#ppt-cols').innerHTML = `<p class="mini" style="margin-top:10px"><b>${j.linhas}</b> linhas · colunas:</p><div class="chips">` + colunas.map(c => `<span class="chip">${esc(c)}</span>`).join('') + '</div>';
+  conferir();
+});
+document.querySelectorAll('[name=ppt-modo]').forEach(r => r.onchange = () => {
+  const rep = document.querySelector('[name=ppt-modo]:checked').value === 'rep';
+  $('#ppt-op-rep').style.display = rep ? '' : 'none'; $('#ppt-op-varios').style.display = rep ? 'none' : '';
+});
+$('#ppt-ir').onclick = e => ocupado(e.currentTarget, async () => {
+  if (!arquivos['ppt-modelo']) throw new Error('Escolha o PowerPoint modelo');
+  if (!arquivos['ppt-dados']) throw new Error('Escolha a planilha de dados');
+  const rep = document.querySelector('[name=ppt-modo]:checked').value === 'rep';
+  const j = await api('apresentacao', {modelo: arquivos['ppt-modelo'], dados: arquivos['ppt-dados'],
+    slide_repetido: rep ? +$('#ppt-slide').value : 0, nome: $('#ppt-nome').value});
+  log('#ppt-log', j.log.length > 6 ? [...j.log.slice(0, 5), `… e mais ${j.log.length - 5}`] : j.log, 'ok');
+  mostrarResultado('#ppt-res', j.arquivo);
+});
+
+// ---------- Ferramentas ----------
+const tabelaCoord = ls => `<table style="margin-top:14px"><tr><th>Datum</th><th>Lat / Lon</th><th>UTM</th><th>EPSG</th></tr>` +
+  ls.map(l => `<tr><td><b>${esc(l.datum)}</b></td><td>${l.lat}<br>${l.lon}</td><td>${esc(l.utm)}</td><td>${l.epsg}</td></tr>`).join('') + '</table>';
+$('#co-ir').onclick = e => ocupado(e.currentTarget, async () => {
+  const j = await api('coord', {texto: $('#co-txt').value, datum: $('#co-datum').value});
+  const s = j.linhas[0];
+  $('#co-res').innerHTML = tabelaCoord(j.linhas) + `<p class="mini"><a href="https://maps.google.com/?q=${s.lat},${s.lon}" target="_blank">Abrir no Google Maps ↗</a></p>`;
+});
+$('#co-txt').onkeydown = e => e.key === 'Enter' && $('#co-ir').click();
+$('#ge-ir').onclick = e => ocupado(e.currentTarget, async () => {
+  const j = await api('geocodificar', {endereco: $('#ge-end').value});
+  $('#ge-res').innerHTML = `<p class="mini" style="margin-top:14px">${esc(j.nome)}</p>` + tabelaCoord(j.linhas) +
+    `<p class="mini"><a href="https://maps.google.com/?q=${j.lat},${j.lon}" target="_blank">Abrir no Google Maps ↗</a></p>`;
+});
+$('#ge-end').onkeydown = e => e.key === 'Enter' && $('#ge-ir').click();
+
+dropzone('qt-drop');
+$('#qt-ir').onclick = e => ocupado(e.currentTarget, async () => {
+  if (!arquivos['qt-drop']) throw new Error('Escolha o desenho');
+  const j = await api('quantitativo', {arquivo: arquivos['qt-drop'], escala: +$('#qt-esc').value});
+  $('#qt-res').innerHTML = '<table style="margin-top:14px"><tr><th>Camada</th><th>Bloco</th><th class="num">Qtd</th><th class="num">Extensão (m)</th><th class="num">Área (m²)</th></tr>' +
+    j.linhas.map(l => `<tr><td>${esc(l[1])}</td><td>${esc(l[2])}</td><td class="num">${l[3]}</td><td class="num">${l[4]}</td><td class="num">${l[5]}</td></tr>`).join('') + '</table>';
+  const b = document.createElement('button'); b.className = 'btn sec peq'; b.style.marginTop = '12px'; b.textContent = '⬇ Baixar CSV (Excel)';
+  b.onclick = () => baixar(j.arquivo); $('#qt-res').appendChild(b);
+});
+
+dropzone('cv-drop', async a => {
+  const j = await api('dados-info', {dados: a});
+  const opts = (sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : '') + j.colunas.map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const acha = re => j.colunas.find(c => re.test(c)) || '';
+  $('#cv-op').style.display = '';
+  const utm = !acha(/^lat/i) && acha(/^(e|x|este|leste|easting)$/i);
+  $('#cv-tipo').value = utm ? 'utm' : 'geo'; $('#cv-tipo').onchange();
+  $('#cv-a').innerHTML = opts(utm ? acha(/^(e|x|este|leste|easting)$/i) : acha(/^lat/i));
+  $('#cv-b').innerHTML = opts(utm ? acha(/^(n|y|norte|northing)$/i) : acha(/^(lon|lng)/i));
+  $('#cv-nome').innerHTML = opts(acha(/^(nome|name|id|codigo|código)$/i), 'número da linha');
+  $('#cv-grp').innerHTML = opts('', 'não agrupar');
+});
+$('#cv-tipo').onchange = () => {
+  const utm = $('#cv-tipo').value === 'utm';
+  $('#cv-utm').style.display = utm ? '' : 'none';
+  $('#cv-la').textContent = utm ? 'Coluna E (leste)' : 'Coluna latitude';
+  $('#cv-lb').textContent = utm ? 'Coluna N (norte)' : 'Coluna longitude';
+};
+$('#cv-ir').onclick = e => ocupado(e.currentTarget, async () => {
+  if (!arquivos['cv-drop']) throw new Error('Escolha a planilha');
+  const utm = $('#cv-tipo').value === 'utm';
+  const j = await api('csv-kmz', {arquivo: arquivos['cv-drop'], col_a: $('#cv-a').value, col_b: $('#cv-b').value,
+    zona: utm ? $('#cv-zona').value : '', hemisferio: $('#cv-hem').value, datum: $('#cv-datum').value,
+    nome: $('#cv-nome').value, agrupar: $('#cv-grp').value});
+  log('#cv-log', j.log, 'ok');
+  mostrarMapa('cv-mapa', j.geojson);
+  mostrarResultado('#cv-res', j.arquivo);
+});
+</script>
+</body>
+</html>
