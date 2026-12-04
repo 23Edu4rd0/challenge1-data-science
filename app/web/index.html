@@ -1,285 +1,36 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-tema="claro">
+<html lang="pt-BR">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Painel · Alura Store</title>
-<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
-<style>
-:root{--plano-pagina:#eef1f6;--superficie:#fff;--superficie-base:#f7f9fc;--borda:#0b0b0b17;--borda-grade:#0b0b0b1f;
---sombra:0 1px 2px #0b0b0b0f,0 4px 12px #0b0b0b0a;--texto-primario:#0b0b0b;--texto-secundario:#52514e;--texto-suave:#7b7a75;
---s1:#2a78d6;--s2:#eb6834;--s3:#17a06f;--s4:#8a5cd1;--bom:#0c8a0c;--critico:#c62f2f;--fundo-bom:#0ca30c1c;--fundo-critico:#d03b3b21;
---raio:12px;--espaco:clamp(8px,1.2vh,14px)}
-:root[data-tema=escuro]{--plano-pagina:#0d1017;--superficie:#151a24;--superficie-base:#141a24;--borda:#ffffff17;--borda-grade:#ffffff29;
---sombra:0 1px 2px #0006;--texto-primario:#fff;--texto-secundario:#c3c2b7;--texto-suave:#8b93a3;--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#9b72e0;
---bom:#3fbf5f;--critico:#ff7a7a}
-*{box-sizing:border-box}
-body{margin:0;background:var(--plano-pagina);color:var(--texto-primario);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:background .2s}
-header{display:flex;align-items:center;gap:16px;padding:14px 24px;background:var(--superficie);border-bottom:1px solid var(--borda);position:sticky;top:0;z-index:5}
-.marca{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
-.marca i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--s1),var(--s3));display:inline-block}
-nav{display:flex;gap:4px;background:var(--superficie-base);border:1px solid var(--borda);padding:4px;border-radius:10px}
-nav button{border:0;background:none;color:var(--texto-secundario);padding:6px 14px;border-radius:7px;cursor:pointer;font:inherit;font-size:13px}
-nav button.ativo{background:var(--superficie);color:var(--texto-primario);box-shadow:var(--sombra);font-weight:600}
-.status{margin-left:auto;font-size:12px;color:var(--texto-suave);display:flex;align-items:center;gap:6px}
-.status b{width:8px;height:8px;border-radius:50%;background:var(--bom)}
-#tema{border:1px solid var(--borda);background:var(--superficie-base);color:var(--texto-primario);border-radius:8px;padding:6px 10px;cursor:pointer}
-main{padding:20px 24px;display:grid;gap:var(--espaco);grid-template-columns:repeat(12,1fr);max-width:1500px;margin:auto}
-.card{background:var(--superficie);border:1px solid var(--borda);border-radius:var(--raio);box-shadow:var(--sombra);padding:16px}
-.card h3{margin:0 0 2px;font-size:15px}.card small{color:var(--texto-suave);font-size:12px}
-.kpi{grid-column:span 3}.kpi span{font-size:12px;color:var(--texto-secundario);text-transform:uppercase;letter-spacing:.04em}
-.kpi strong{display:block;font-size:clamp(22px,3vh,30px);margin:6px 0 4px;font-variant-numeric:tabular-nums}
-.var{font-size:12px;padding:2px 7px;border-radius:6px;font-weight:600}.var.up{color:var(--bom);background:var(--fundo-bom)}.var.down{color:var(--critico);background:var(--fundo-critico)}
-.g8{grid-column:span 8}.g4{grid-column:span 4}.g6{grid-column:span 6}.g12{grid-column:span 12}
-.grafico{height:300px;margin-top:8px}
-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px;font-variant-numeric:tabular-nums}
-th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--borda-grade)}th:first-child,td:first-child{text-align:left}
-th{font-size:11px;text-transform:uppercase;color:var(--texto-suave);font-weight:600}
-td.melhor{color:var(--bom);font-weight:600}td.pior{color:var(--critico);font-weight:600}
-.reco{border-left:4px solid var(--s2)}.reco p{color:var(--texto-secundario);line-height:1.55;margin:8px 0 0}
-#v-gestao th,#v-gestao td{text-align:left}#v-gestao td.num,#v-gestao th.num{text-align:right}
-.visao{display:none}.visao.ativa{display:grid}
-.topo-nav{display:flex;gap:2px;margin-left:8px}.topo-nav a{color:var(--texto-secundario);text-decoration:none;padding:6px 12px;border-radius:8px;font-size:14px;cursor:pointer}
-.topo-nav a.ativo{color:var(--texto-primario);background:var(--superficie-base);font-weight:600}
-.campo{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--texto-secundario)}
-input,select{font:inherit;font-size:14px;padding:8px 10px;border-radius:8px;border:1px solid var(--borda-grade);background:var(--superficie-base);color:var(--texto-primario)}
-.btn{font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:8px;border:0;background:var(--s1);color:#fff;cursor:pointer}.btn:disabled{opacity:.5;cursor:wait}
-.btn.sec{background:var(--superficie-base);color:var(--texto-primario);border:1px solid var(--borda-grade)}
-.lixo{border:0;background:none;color:var(--critico);cursor:pointer;font-size:13px}
-.drop{display:block;border:2px dashed var(--borda-grade);border-radius:var(--raio);padding:26px;text-align:center;color:var(--texto-secundario);cursor:pointer;margin:12px 0;transition:.15s}
-.drop.sobre,.drop:hover{border-color:var(--s1);background:var(--superficie-base)}.drop b{color:var(--texto-primario)}
-.linha-form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
-.aviso{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px;display:none}.aviso.ok{display:block;background:var(--fundo-bom);color:var(--bom)}.aviso.err{display:block;background:var(--fundo-critico);color:var(--critico)}
-.aviso ul{margin:6px 0 0;padding-left:18px;max-height:120px;overflow:auto}
-.paginacao{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:13px;color:var(--texto-suave)}
-.vazio{grid-column:span 12;text-align:center;padding:60px;color:var(--texto-secundario)}
-@media(max-width:1000px){.kpi{grid-column:span 6}.g8,.g4,.g6{grid-column:span 12}nav{overflow:auto}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel</title>
+  <meta name="description" content="BI e gestão de dados: B2B, B2C, estoque, financeiro, postes e SWAP.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232a78d6'/><path d='M9 22V14M16 22V9M23 22v-5' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script>document.documentElement.dataset.tema = localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro');</script>
+  <script src="vendor/echarts.min.js" defer></script>
+  <script src="vendor/leaflet.js" defer></script>
+  <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<header>
-  <div class="marca"><i></i>Alura Store</div>
-  <div class="topo-nav"><a data-visao="painel" class="ativo">Painel</a><a data-visao="gestao">Gestão</a></div>
-  <nav id="abas"></nav>
-  <div class="status"><b></b><span id="status-txt">Carregando…</span></div>
-  <button id="tema" title="Alternar tema">◐</button>
-</header>
-<main id="v-painel" class="visao ativa">
-  <div class="vazio card" id="painel-vazio" hidden>Nenhum dado ainda. Vá em <b>Gestão</b> e importe uma planilha.</div>
-  <div class="card kpi"><span>Faturamento</span><strong id="k-fat"></strong><em id="v-fat"></em></div>
-  <div class="card kpi"><span>Vendas</span><strong id="k-ven"></strong><em id="v-ven"></em></div>
-  <div class="card kpi"><span>Avaliação média</span><strong id="k-ava"></strong><em id="v-ava"></em></div>
-  <div class="card kpi"><span>Frete médio</span><strong id="k-fre"></strong><em id="v-fre"></em></div>
-
-  <div class="card g8"><h3>Faturamento mensal</h3><small id="sub-mensal"></small><div class="grafico" id="g-mensal"></div></div>
-  <div class="card g4"><h3>Faturamento por loja</h3><small id="sub-lojas">Comparativo entre as unidades</small><div class="grafico" id="g-lojas"></div></div>
-
-  <div class="card g6"><h3>Vendas por categoria</h3><small id="sub-cat"></small><div class="grafico" id="g-cat"></div></div>
-  <div class="card g6"><h3>Distribuição das avaliações</h3><small>Quantidade de notas de 1 a 5</small><div class="grafico" id="g-notas"></div></div>
-
-  <div class="card g4"><h3>Mais vendidos</h3><small>Top 5 produtos</small><div class="grafico" id="g-top"></div></div>
-  <div class="card g4"><h3>Menos vendidos</h3><small>5 produtos com menos vendas</small><div class="grafico" id="g-bottom"></div></div>
-  <div class="card g4"><h3>Forma de pagamento</h3><small>Participação nas vendas</small><div class="grafico" id="g-pag"></div></div>
-
-  <div class="card g12"><h3>Resumo comparativo</h3><small>Verde = melhor, vermelho = pior em cada indicador</small><div id="tabela"></div></div>
-  <div class="card g12 reco"><h3>Recomendação</h3><p id="reco"></p></div>
-</main>
-<main id="v-gestao" class="visao">
-  <div class="card g12">
-    <h3>Importar planilha</h3><small>CSV, TSV ou Excel (.xlsx). Colunas obrigatórias: produto, preço e data. As demais (categoria, frete, vendedor, UF, avaliação, pagamento…) são reconhecidas pelo nome, com ou sem acento.</small>
-    <form id="f-imp">
-      <label class="drop" id="drop"><input type="file" id="arquivo" name="arquivo" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
-        <span id="drop-txt"><b>Clique ou arraste o arquivo aqui</b><br>até 50 MB</span></label>
-      <div class="linha-form">
-        <label class="campo">Loja<input name="loja" id="loja" list="lojas-dl" placeholder="Ex.: Loja 5" required maxlength="60"></label>
-        <datalist id="lojas-dl"></datalist>
-        <button class="btn" id="btn-imp">Importar</button>
-      </div>
-    </form>
-    <div class="aviso" id="aviso"></div>
-  </div>
-  <div class="card g12"><h3>Histórico de importações</h3><small>Excluir uma importação remove todas as vendas que vieram dela</small><div id="t-imp"></div></div>
-  <div class="card g12"><h3>Vendas</h3>
-    <div class="linha-form" style="margin-top:10px">
-      <label class="campo">Buscar<input id="busca" placeholder="Produto, categoria ou vendedor"></label>
-      <label class="campo">Loja<select id="f-loja"><option value="">Todas</option></select></label>
+  <div class="app" id="app">
+    <nav class="lateral" aria-label="Menu principal">
+      <div class="marca"><span class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M6 18v-6M12 18V6M18 18v-4"/></svg></span><div>Painel<small>BI e gestão</small></div></div>
+      <div class="menu"></div>
+      <div class="rodape"><span class="ponto-vivo"></span>Dados salvos no servidor</div>
+    </nav>
+    <div class="conteudo">
+      <header class="topo">
+        <button class="btn fantasma icone abrir-menu" aria-label="Abrir menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <div><h1 id="titulo">Carregando…</h1><div class="sub" id="subtitulo"></div></div>
+        <div class="acoes">
+          <button class="busca-global" id="buscar"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Buscar…</span><kbd>Ctrl K</kbd></button>
+          <button class="btn icone" id="tema" aria-label="Alternar tema"></button>
+        </div>
+      </header>
+      <main></main>
     </div>
-    <div id="t-vendas"></div>
-    <div class="paginacao"><span id="pag-info"></span><button class="btn sec" id="ant">‹</button><button class="btn sec" id="prox">›</button></div>
   </div>
-</main>
-<script>
-let D = {}, LOJAS = [], tot = {};
-const brl = v => v.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
-const num = v => v.toLocaleString('pt-BR');
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let sel = 'Todas'; const charts = {};
-async function api(url,opt){const r=await fetch(url,opt);const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||r.statusText),{dados:j});return j}
-
-async function carregarPainel(){
-  D = await api('/api/painel'); LOJAS = Object.keys(D).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
-  const somaObj = k => LOJAS.reduce((a,l)=>{for(const[x,v]of Object.entries(D[l][k]||{}))a[x]=(a[x]||0)+v;return a},{});
-  tot = {faturamento:LOJAS.reduce((s,l)=>s+D[l].faturamento,0), vendas:LOJAS.reduce((s,l)=>s+D[l].vendas,0)};
-  tot.avaliacao = LOJAS.reduce((s,l)=>s+D[l].avaliacao*D[l].vendas,0)/(tot.vendas||1);
-  tot.frete = LOJAS.reduce((s,l)=>s+D[l].frete*D[l].vendas,0)/(tot.vendas||1);
-  ['notas','categorias','mensal','pagamento'].forEach(k=>tot[k]=somaObj(k));
-  tot.top=Object.fromEntries(Object.entries(somaObj('top')).sort((a,b)=>b[1]-a[1]).slice(0,5));
-  tot.bottom=Object.fromEntries(Object.entries(somaObj('bottom')).sort((a,b)=>a[1]-b[1]).slice(0,5));
-  D['Todas']=tot;
-  if(sel!=='Todas'&&!LOJAS.includes(sel))sel='Todas';
-  abas.innerHTML='';
-  ['Todas',...LOJAS].forEach(l=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{sel=l;render()};abas.append(b)});
-  document.getElementById('status-txt').textContent=`${num(tot.vendas)} vendas · ${LOJAS.length} lojas`;
-  document.getElementById('lojas-dl').innerHTML=LOJAS.map(l=>`<option value="${esc(l)}">`).join('');
-  const fl=document.getElementById('f-loja'),atual=fl.value;
-  fl.innerHTML='<option value="">Todas</option>'+LOJAS.map(l=>`<option ${l===atual?'selected':''}>${esc(l)}</option>`).join('');
-  const vazio=LOJAS.length===0;
-  document.getElementById('painel-vazio').hidden=!vazio;
-  [...document.querySelectorAll('#v-painel > .card:not(#painel-vazio)')].forEach(c=>c.style.display=vazio?'none':'');
-  if(!vazio)render();
-}
-const abas=document.getElementById('abas');
-
-function variacao(id,v,media,inverso){
-  const el=document.getElementById(id); if(sel==='Todas'){el.innerHTML='<small>média por loja</small>';return}
-  const p=(v/media-1)*100, bom=inverso? p<0 : p>0;
-  el.innerHTML=`<span class="var ${bom?'up':'down'}">${p>0?'▲':'▼'} ${Math.abs(p).toFixed(1)}%</span> <small>vs média</small>`;
-}
-function base(){return{textStyle:{color:css('--texto-secundario'),fontFamily:'system-ui'},
-  tooltip:{trigger:'axis',backgroundColor:css('--superficie'),borderColor:css('--borda-grade'),textStyle:{color:css('--texto-primario')}},
-  grid:{left:8,right:16,top:20,bottom:8,containLabel:true}}}
-const eixo=()=>({axisLine:{lineStyle:{color:css('--borda-grade')}},splitLine:{lineStyle:{color:css('--borda-grade'),type:'dashed'}},axisLabel:{color:css('--texto-suave')}});
-function grafico(id,opt){(charts[id]??=echarts.init(document.getElementById(id))).setOption(Object.assign(base(),opt),true)}
-const cores=()=>[...['--s1','--s2','--s3','--s4'].map(css),'#d14f8f','#0f9fb5','#b58a0f','#5b6b85'];
-
-function render(){
-  [...abas.children].forEach(b=>b.classList.toggle('ativo',b.textContent===sel));
-  const d=D[sel], m=k=>LOJAS.reduce((s,l)=>s+D[l][k],0)/LOJAS.length;
-  document.getElementById('k-fat').textContent=brl(d.faturamento);
-  document.getElementById('k-ven').textContent=num(d.vendas);
-  document.getElementById('k-ava').textContent=d.avaliacao.toFixed(2).replace('.',',')+' ★';
-  document.getElementById('k-fre').textContent=d.frete.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-  variacao('v-fat',d.faturamento,m('faturamento'));variacao('v-ven',d.vendas,m('vendas'));
-  variacao('v-ava',d.avaliacao,m('avaliacao'));variacao('v-fre',d.frete,m('frete'),true);
-  const C=cores(), ci=sel==='Todas'?0:LOJAS.indexOf(sel)%8;
-  document.getElementById('sub-mensal').textContent=sel==='Todas'?'Uma linha por loja':sel;
-  document.getElementById('sub-lojas').textContent=`Comparativo das ${LOJAS.length} unidades`;
-  document.getElementById('sub-cat').textContent=sel==='Todas'?'Todas as lojas':sel;
-
-  const meses=Object.keys(tot.mensal).sort();
-  const series=(sel==='Todas'?LOJAS:[sel]).map((l,i)=>({name:l,type:'line',smooth:true,showSymbol:false,
-    data:meses.map(x=>(D[l].mensal||{})[x]||0),lineStyle:{width:2,color:C[sel==='Todas'?i%8:ci]},itemStyle:{color:C[sel==='Todas'?i%8:ci]},
-    areaStyle:sel==='Todas'?null:{color:C[ci]+'22'}}));
-  grafico('g-mensal',{legend:{show:sel==='Todas',top:0,textStyle:{color:css('--texto-secundario')}},grid:{left:8,right:16,top:30,bottom:8,containLabel:true},
-    xAxis:{type:'category',data:meses,...eixo(),splitLine:{show:false}},yAxis:{type:'value',...eixo(),axisLabel:{color:css('--texto-suave'),formatter:v=>(v/1000)+'k'}},
-    tooltip:{...base().tooltip,valueFormatter:brl},series});
-
-  grafico('g-lojas',{xAxis:{type:'category',data:LOJAS,...eixo(),splitLine:{show:false}},yAxis:{type:'value',min:v=>Math.floor(v.min*0.9/1e5)*1e5,...eixo(),axisLabel:{color:css('--texto-suave'),formatter:v=>v>=1e6?(v/1e6).toFixed(2)+'M':(v/1e3).toFixed(0)+'k'}},
-    tooltip:{...base().tooltip,valueFormatter:brl},
-    series:[{type:'bar',barWidth:'55%',data:LOJAS.map((l,i)=>({value:D[l].faturamento,itemStyle:{color:C[i%8],opacity:sel==='Todas'||sel===l?1:.3,borderRadius:[6,6,0,0]}}))}]});
-
-  const cat=Object.entries(d.categorias||{}).sort((a,b)=>a[1]-b[1]);
-  grafico('g-cat',{yAxis:{type:'category',data:cat.map(c=>c[0]),...eixo(),splitLine:{show:false}},xAxis:{type:'value',...eixo()},
-    series:[{type:'bar',data:cat.map(c=>c[1]),itemStyle:{color:C[ci],borderRadius:[0,5,5,0]},label:{show:true,position:'right',color:css('--texto-secundario')}}]});
-
-  const notas=['1','2','3','4','5'];
-  grafico('g-notas',{xAxis:{type:'category',data:notas.map(n=>n+' ★'),...eixo(),splitLine:{show:false}},yAxis:{type:'value',...eixo()},
-    series:[{type:'bar',barWidth:'50%',data:notas.map(n=>({value:(d.notas||{})[n]||0,itemStyle:{color:+n>=4?css('--s3'):+n===3?'#fab219':css('--s2'),borderRadius:[6,6,0,0]}}))}]});
-
-  const barra=(id,obj,cor)=>{const e=Object.entries(obj).reverse();
-    grafico(id,{grid:{left:8,right:30,top:10,bottom:8,containLabel:true},yAxis:{type:'category',data:e.map(x=>x[0]),...eixo(),splitLine:{show:false}},xAxis:{type:'value',...eixo()},
-    series:[{type:'bar',data:e.map(x=>x[1]),itemStyle:{color:cor,borderRadius:[0,5,5,0]},label:{show:true,position:'right',color:css('--texto-secundario')}}]})};
-  barra('g-top',d.top||{},css('--s3'));barra('g-bottom',d.bottom||{},css('--s2'));
-
-  const nomes={cartao_credito:'Cartão de crédito',boleto:'Boleto',cupom:'Cupom',cartao_debito:'Cartão de débito'};
-  grafico('g-pag',{tooltip:{trigger:'item',backgroundColor:css('--superficie'),textStyle:{color:css('--texto-primario')}},
-    legend:{bottom:0,textStyle:{color:css('--texto-secundario')}},
-    series:[{type:'pie',radius:['48%','72%'],center:['50%','44%'],label:{show:false},itemStyle:{borderColor:css('--superficie'),borderWidth:2},
-      color:C,data:Object.entries(d.pagamento||{}).map(([k,v])=>({name:nomes[k]||k,value:v}))}]});
-  tabela();
-}
-
-function tabela(){
-  const ind=[['Faturamento','faturamento',brl,1],['Vendas','vendas',num,1],['Ticket médio','ticket',v=>brl(v),1],
-    ['Avaliação','avaliacao',v=>v.toFixed(2),1],['Frete médio','frete',v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),-1]];
-  let h='<table><tr><th>Indicador</th>'+LOJAS.map(l=>`<th>${esc(l)}</th>`).join('')+'</tr>';
-  ind.forEach(([n,k,f,dir])=>{const vs=LOJAS.map(l=>D[l][k]*dir),mx=Math.max(...vs),mn=Math.min(...vs);
-    h+=`<tr><td>${n}</td>`+LOJAS.map((l,i)=>`<td class="${vs[i]===mx?'melhor':vs[i]===mn?'pior':''}">${f(D[l][k])}</td>`).join('')+'</tr>'});
-  document.getElementById('tabela').innerHTML=h+'</table>';
-  const pior=LOJAS.reduce((a,l)=>D[l].faturamento<D[a].faturamento?l:a);
-  document.getElementById('reco').innerHTML=LOJAS.length<2?'Importe dados de pelo menos duas lojas para comparar.':`A <b>${esc(pior)}</b> tem o menor faturamento (${brl(D[pior].faturamento)}) e o menor volume de vendas entre as unidades. `+
-   `Apesar de ter avaliação média de ${D[pior].avaliacao.toFixed(2)} e o frete mais barato, sua contribuição para o resultado é a mais baixa — por isso é a candidata recomendada para venda, preservando as lojas de maior receita.`;
-}
-
-document.getElementById('tema').onclick=()=>{const r=document.documentElement;r.dataset.tema=r.dataset.tema==='escuro'?'claro':'escuro';render()};
-if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.tema='escuro';
-addEventListener('resize',()=>Object.values(charts).forEach(c=>c.resize()));
-
-// ---------- navegação ----------
-document.querySelectorAll('[data-visao]').forEach(a=>a.onclick=()=>{
-  document.querySelectorAll('[data-visao]').forEach(x=>x.classList.toggle('ativo',x===a));
-  document.querySelectorAll('.visao').forEach(v=>v.classList.toggle('ativa',v.id==='v-'+a.dataset.visao));
-  abas.style.visibility=a.dataset.visao==='painel'?'visible':'hidden';
-  if(a.dataset.visao==='painel')setTimeout(()=>Object.values(charts).forEach(c=>c.resize()));
-  else{carregarImportacoes();carregarVendas()}
-});
-
-// ---------- gestão: importação ----------
-const inp=document.getElementById('arquivo'),drop=document.getElementById('drop'),aviso=document.getElementById('aviso');
-const mostrarArq=()=>document.getElementById('drop-txt').innerHTML=inp.files[0]?`<b>${esc(inp.files[0].name)}</b><br>${(inp.files[0].size/1024).toFixed(0)} KB`:'<b>Clique ou arraste o arquivo aqui</b><br>até 50 MB';
-inp.onchange=()=>{mostrarArq();const m=inp.files[0]?.name.match(/loja[_ -]?(\d+)/i);const l=document.getElementById('loja');if(m&&!l.value)l.value='Loja '+m[1]};
-['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('sobre')}));
-['dragleave','drop'].forEach(e=>drop.addEventListener(e,()=>drop.classList.remove('sobre')));
-drop.addEventListener('drop',ev=>{ev.preventDefault();inp.files=ev.dataTransfer.files;inp.onchange()});
-function avisar(tipo,html){aviso.className='aviso '+tipo;aviso.innerHTML=html}
-const listaErros=e=>e?.length?`<ul>${e.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
-document.getElementById('f-imp').onsubmit=async ev=>{
-  ev.preventDefault();
-  if(!inp.files[0])return avisar('err','Escolha um arquivo.');
-  const btn=document.getElementById('btn-imp');btn.disabled=true;btn.textContent='Importando…';
-  try{
-    const r=await api('/api/importacoes',{method:'POST',body:new FormData(ev.target)});
-    avisar('ok',`✔ ${num(r.importadas)} vendas importadas${r.rejeitadas?` · ${num(r.rejeitadas)} linhas rejeitadas:`:''}${listaErros(r.erros)}`);
-    ev.target.reset();mostrarArq();
-    await Promise.all([carregarPainel(),carregarImportacoes(),carregarVendas()]);
-  }catch(e){avisar('err',`✖ ${esc(e.message)}${listaErros(e.dados?.detalhes)}`)}
-  finally{btn.disabled=false;btn.textContent='Importar'}
-};
-
-async function carregarImportacoes(){
-  const l=await api('/api/importacoes');
-  document.getElementById('t-imp').innerHTML=!l.length?'<p><small>Nenhuma importação.</small></p>':'<table><tr><th>Arquivo</th><th>Loja</th><th>Vendas</th><th>Rejeitadas</th><th>Data</th><th></th></tr>'+
-    l.map(i=>`<tr><td>${esc(i.arquivo)}</td><td>${esc(i.loja)}</td><td>${num(i.linhas)}</td><td class="${i.rejeitadas?'pior':''}">${num(i.rejeitadas)}</td><td>${new Date(i.criado_em).toLocaleString('pt-BR')}</td>
-    <td><button class="lixo" data-imp="${i.id}">Excluir</button></td></tr>`).join('')+'</table>';
-}
-document.getElementById('t-imp').onclick=async e=>{
-  const id=e.target.dataset.imp;if(!id||!confirm('Excluir esta importação e todas as vendas dela?'))return;
-  await api('/api/importacoes/'+id,{method:'DELETE'});await Promise.all([carregarPainel(),carregarImportacoes(),carregarVendas()]);
-};
-
-// ---------- gestão: vendas ----------
-let pag=1,totalV=0;const TAM=25;
-async function carregarVendas(){
-  const q=new URLSearchParams({pagina:pag,tamanho:TAM,busca:document.getElementById('busca').value,loja:document.getElementById('f-loja').value});
-  const p=await api('/api/vendas?'+q);totalV=p.total;
-  document.getElementById('t-vendas').innerHTML='<table><tr><th>Data</th><th>Loja</th><th>Produto</th><th>Categoria</th><th>Vendedor</th><th>UF</th><th>Preço</th><th>Frete</th><th>Nota</th><th></th></tr>'+
-    p.vendas.map(v=>`<tr><td>${v.data.split('-').reverse().join('/')}</td><td>${esc(v.loja)}</td><td>${esc(v.produto)}</td><td>${esc(v.categoria)}</td><td>${esc(v.vendedor)}</td><td>${esc(v.estado)}</td>
-    <td>${v.preco.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>${v.frete.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>${v.avaliacao}</td>
-    <td><button class="lixo" data-venda="${v.id}">Excluir</button></td></tr>`).join('')+'</table>';
-  const pags=Math.max(1,Math.ceil(totalV/TAM));
-  document.getElementById('pag-info').textContent=`${num(totalV)} vendas · página ${pag} de ${pags}`;
-  document.getElementById('ant').disabled=pag<=1;document.getElementById('prox').disabled=pag>=pags;
-}
-document.getElementById('t-vendas').onclick=async e=>{
-  const id=e.target.dataset.venda;if(!id||!confirm('Excluir esta venda?'))return;
-  await api('/api/vendas/'+id,{method:'DELETE'});await Promise.all([carregarVendas(),carregarPainel()]);
-};
-let t;document.getElementById('busca').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{pag=1;carregarVendas()},250)};
-document.getElementById('f-loja').onchange=()=>{pag=1;carregarVendas()};
-document.getElementById('ant').onclick=()=>{pag--;carregarVendas()};
-document.getElementById('prox').onclick=()=>{pag++;carregarVendas()};
-
-carregarPainel().catch(e=>document.getElementById('status-txt').textContent='Erro: '+e.message);
-</script>
 </body>
 </html>

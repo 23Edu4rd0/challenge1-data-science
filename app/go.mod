@@ -1,4 +1,4 @@
-module alurastore
+module painel
 
 go 1.26.0
 
