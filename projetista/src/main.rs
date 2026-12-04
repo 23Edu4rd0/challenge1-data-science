@@ -190,7 +190,13 @@ fn executar(cmd: Cmd) -> Result<()> {
                 }
             }
         }
-        Cmd::Coord { valor, datum } => {
+        Cmd::Coord { mut valor, mut datum } => {
+            // `--datum` digitado depois da coordenada chega junto com os valores
+            if let Some(i) = valor.iter().position(|v| v == "--datum") {
+                let d = valor.get(i + 1).context("informe o datum após --datum")?;
+                datum = <Datum as clap::ValueEnum>::from_str(d, true).map_err(anyhow::Error::msg)?;
+                valor.drain(i..=i + 1);
+            }
             for r in ops::coord(&valor.join(" "), datum)? {
                 println!("{:<15} lat {:>12}  lon {:>12}  UTM {}  EPSG {}", r["datum"], r["lat"], r["lon"], r["utm"], r["epsg"]);
             }
