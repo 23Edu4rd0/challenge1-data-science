@@ -1,0 +1,14 @@
+{
+  "primeira_regra": true,
+  "manter_resto": true,
+  "regras": [
+    { "nome": "Postes críticos", "cor": "#FF0000", "rotulo": "ID",
+      "se": { "e": [ { "campo": "camada", "igual": "POSTES" },
+                     { "ou": [ { "campo": "ESTADO", "em": ["ruim", "critico"] },
+                               { "campo": "ALTURA", "menor": 10 } ] } ] } },
+    { "nome": "Postes OK", "cor": "#00AA00", "rotulo": "ID",
+      "se": { "campo": "camada", "igual": "POSTES" } },
+    { "nome": "Rede", "cor": "#0055FF",
+      "se": { "campo": "camada", "comeca": "REDE" } }
+  ]
+}
