@@ -7,12 +7,15 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"painel/internal/banco"
 	"painel/internal/modulo"
+
+	"github.com/xuri/excelize/v2"
 )
 
 func servidor(t *testing.T) *httptest.Server {
@@ -22,7 +25,7 @@ func servidor(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Fechar() })
-	s := httptest.NewServer(rotas(&app{db}, false))
+	s := httptest.NewServer(rotas(&app{db: db, backups: filepath.Join(t.TempDir(), "bk"), manter: 2}, false))
 	t.Cleanup(s.Close)
 	return s
 }
@@ -100,6 +103,81 @@ func TestFluxoCompletoDaAPI(t *testing.T) {
 
 	if c, _ := chamar(t, "GET", s.URL+"/api/m/naoexiste/linhas", nil, ""); c != 404 {
 		t.Errorf("módulo inexistente deveria dar 404, deu %d", c)
+	}
+}
+
+func TestGestaoDeDados(t *testing.T) {
+	s := servidor(t)
+	u := s.URL + "/api/m/b2b"
+	criar := func(cod string) string {
+		req, _ := http.NewRequest("POST", u+"/linhas", strings.NewReader(`{"codigo":"`+cod+`","cliente":"Acme","cidade":"Divinópolis","regional":"DIV","rede":"Fibra","servico":"Link dedicado","status":"Em andamento","prioridade":"Alta","abertura":"01/12/2026"}`))
+		req.Header.Set("X-Usuario", url.QueryEscape("João Silva"))
+		r, err := http.DefaultClient.Do(req)
+		if err != nil || r.StatusCode != 201 {
+			t.Fatalf("criar: %v %v", r, err)
+		}
+		var out map[string]any
+		json.NewDecoder(r.Body).Decode(&out)
+		r.Body.Close()
+		return jsonNum(out["id"])
+	}
+	id1, id2 := criar("P1"), criar("P2")
+
+	// edição em massa converte o valor como o formulário ("concluida" → "Concluída")
+	c, r := chamar(t, "POST", u+"/editar-massa", strings.NewReader(`{"ids":[`+id1+`,`+id2+`],"campo":"status","valor":"concluida"}`), "application/json")
+	if c != 200 || r["alterados"].(float64) != 2 {
+		t.Fatalf("editar em massa: %d %v", c, r)
+	}
+	if c, _ := chamar(t, "POST", u+"/editar-massa", strings.NewReader(`{"ids":[`+id1+`],"campo":"status","valor":"xyz"}`), "application/json"); c != 422 {
+		t.Errorf("valor inválido deveria dar 422, deu %d", c)
+	}
+	if c, _ := chamar(t, "POST", u+"/excluir", strings.NewReader(`{"ids":[]}`), "application/json"); c != 400 {
+		t.Errorf("excluir sem ids deveria dar 400, deu %d", c)
+	}
+
+	// histórico registra quem fez
+	r2, _ := http.Get(s.URL + "/api/atividade?modulo=b2b&registro=" + id1)
+	var ev []map[string]any
+	json.NewDecoder(r2.Body).Decode(&ev)
+	r2.Body.Close()
+	if len(ev) != 2 || ev[0]["acao"] != "editou em massa" || ev[1]["usuario"] != "João Silva" {
+		t.Fatalf("atividade: %v", ev)
+	}
+	if _, v := chamar(t, "GET", s.URL+"/api/versao", nil, ""); v["versao"].(float64) < 4 {
+		t.Errorf("versão: %v", v)
+	}
+
+	// exportação filtrada em Excel
+	req, _ := http.NewRequest("POST", u+"/exportar", strings.NewReader(`{"ids":[`+id2+`],"formato":"xlsx"}`))
+	r3, _ := http.DefaultClient.Do(req)
+	f, err := excelize.OpenReader(r3.Body)
+	r3.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := f.GetRows("Dados")
+	if len(rows) != 2 || rows[1][0] != "P2" {
+		t.Errorf("xlsx filtrado: %v", rows)
+	}
+
+	// cópias de segurança: cria, lista e baixa
+	if c, _ := chamar(t, "POST", s.URL+"/api/backups", nil, ""); c != 200 {
+		t.Fatalf("criar backup: %d", c)
+	}
+	_, l := chamar(t, "GET", s.URL+"/api/backups", nil, "")
+	cs := l["copias"].([]any)
+	if len(cs) != 1 {
+		t.Fatalf("backups: %v", l)
+	}
+	nome := cs[0].(map[string]any)["nome"].(string)
+	if r, _ := http.Get(s.URL + "/api/backups/" + nome); r.StatusCode != 200 || r.Header.Get("Content-Type") != "application/vnd.sqlite3" {
+		t.Errorf("baixar backup: %d", r.StatusCode)
+	}
+	if r, _ := http.Get(s.URL + "/api/backups/..%2Fmain.go"); r.StatusCode != 404 {
+		t.Errorf("nome fora do padrão deveria dar 404, deu %d", r.StatusCode)
+	}
+	if r, _ := http.Get(s.URL + "/api/backup"); r.StatusCode != 200 {
+		t.Errorf("backup na hora: %d", r.StatusCode)
 	}
 }
 

@@ -16,12 +16,13 @@ import (
 type Tipo string
 
 const (
-	Texto   Tipo = "texto"
-	Numero  Tipo = "numero"
-	Inteiro Tipo = "inteiro"
-	Moeda   Tipo = "moeda"
-	Data    Tipo = "data"
-	Opcao   Tipo = "opcao"
+	Texto    Tipo = "texto"
+	Numero   Tipo = "numero"
+	Inteiro  Tipo = "inteiro"
+	Moeda    Tipo = "moeda"
+	Data     Tipo = "data"
+	DataHora Tipo = "datahora"
+	Opcao    Tipo = "opcao"
 )
 
 type Campo struct {
@@ -59,6 +60,22 @@ func (m *Modulo) Validar() error {
 		}
 	}
 	return nil
+}
+
+// Titulo identifica um registro em mensagens e no histórico (primeiro campo de texto obrigatório).
+func (m *Modulo) Titulo(reg map[string]any) string {
+	for _, c := range m.Campos {
+		if c.Tipo == Texto && c.Obrigatorio && reg[c.Chave] != nil {
+			return fmt.Sprint(reg[c.Chave])
+		}
+	}
+	var partes []string
+	for _, c := range m.Campos[:min(3, len(m.Campos))] {
+		if v := reg[c.Chave]; v != nil {
+			partes = append(partes, fmt.Sprint(v))
+		}
+	}
+	return strings.Join(partes, " · ")
 }
 
 func (m *Modulo) Campo(chave string) (Campo, bool) {
@@ -109,6 +126,12 @@ func (c Campo) Converter(s string) (any, error) {
 			return nil, fmt.Errorf("%s: %v", c.Rotulo, err)
 		}
 		return d.Format("2006-01-02"), nil
+	case DataHora:
+		d, err := planilha.DataHora(s)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", c.Rotulo, err)
+		}
+		return d.Format("2006-01-02 15:04"), nil
 	case Opcao:
 		if o, ok := c.opcao(s); ok {
 			return o, nil

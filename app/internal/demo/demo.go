@@ -79,10 +79,19 @@ func Gerar(hoje time.Time) map[string][]map[string]any {
 	g := &gerador{r: rand.New(rand.NewPCG(42, 2026)), hoje: hoje.Truncate(24 * time.Hour)}
 	b2b := g.b2b()
 	postes := g.postes()
-	return map[string][]map[string]any{
-		"b2b": b2b, "b2c": g.b2c(), "estoque": g.estoque(), "postes": postes, "swap": g.swap(),
-		"financeiro": g.financeiro(b2b, postes),
-	}
+	mods := map[string][]map[string]any{"b2b": b2b}
+	mods["b2c"] = g.b2c()
+	mods["estoque"] = g.estoque()
+	mods["postes"] = postes
+	mods["swap"] = g.swap()
+	mods["financeiro"] = g.financeiro(b2b, postes)
+	mods["clientes"] = g.clientes()
+	mods["chamados"] = g.chamados()
+	mods["os"] = g.os()
+	mods["rede"] = g.rede()
+	mods["metas"] = metas()
+	imperfeicoes(mods)
+	return mods
 }
 
 var empresas = []string{"Supermercados Bahamas", "Hospital São Lucas", "Prefeitura Municipal", "Cooperativa Agro Vale", "Colégio Objetivo", "Laticínios Serra Azul",

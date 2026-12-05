@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -93,7 +94,9 @@ func lerXLSX(b []byte) ([][]string, error) {
 		return nil, fmt.Errorf("planilha inválida: %w", err)
 	}
 	defer f.Close()
-	return f.GetRows(f.GetSheetName(0))
+	// valores crus: datas chegam como número serial e números sem a máscara de exibição,
+	// o que evita a ambiguidade de "05/12/26" (dia/mês ou mês/dia?) que o formato da célula traria
+	return f.GetRows(f.GetSheetName(0), excelize.Options{RawCellValue: true})
 }
 
 func preenchidas(l []string) int {
@@ -147,18 +150,38 @@ func Numero(s string) (float64, error) {
 	return strconv.ParseFloat(s, 64)
 }
 
-var formatosData = []string{"02/01/2006", "2006-01-02", "2/1/2006", "02-01-2006", "02/01/06", "2006-01-02 15:04:05", "02/01/2006 15:04", "2006-01-02T15:04:05Z07:00", "01-02-06"}
+var formatosData = []string{"02/01/2006", "2006-01-02", "2/1/2006", "02-01-2006", "02/01/06"}
 
-// Data aceita formatos brasileiros, ISO e o número serial de datas do Excel.
+var formatosDataHora = []string{"2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02T15:04", "2006-01-02T15:04:05",
+	time.RFC3339, "02/01/2006 15:04:05", "02/01/2006 15:04", "2/1/2006 15:04", "02/01/2006 15h04"}
+
+// Data aceita formatos brasileiros, ISO, data com hora (a hora é descartada) e o número serial do Excel.
 func Data(s string) (time.Time, error) {
+	t, err := DataHora(s)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("data inválida %q (use dd/mm/aaaa)", strings.TrimSpace(s))
+	}
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), nil
+}
+
+// DataHora aceita data com ou sem hora (sem hora = 00:00) e o serial do Excel com fração do dia.
+func DataHora(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
+	for _, f := range formatosDataHora {
+		if t, err := time.Parse(f, s); err == nil {
+			return t, nil
+		}
+	}
 	for _, f := range formatosData {
 		if t, err := time.Parse(f, s); err == nil {
 			return t, nil
 		}
 	}
 	if n, err := strconv.ParseFloat(s, 64); err == nil && n > 20000 && n < 80000 {
-		return time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC).AddDate(0, 0, int(n)), nil
+		base := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
+		dias := math.Floor(n)
+		seg := math.Round((n - dias) * 86400)
+		return base.AddDate(0, 0, int(dias)).Add(time.Duration(seg) * time.Second), nil
 	}
-	return time.Time{}, fmt.Errorf("data inválida %q (use dd/mm/aaaa)", s)
+	return time.Time{}, fmt.Errorf("data/hora inválida %q (use dd/mm/aaaa hh:mm)", s)
 }

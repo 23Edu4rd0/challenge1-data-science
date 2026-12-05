@@ -53,3 +53,16 @@ func TestCabecalhoDepoisDeTitulo(t *testing.T) {
 		t.Fatalf("cabeçalho errado: %+v", tb)
 	}
 }
+
+func TestDataHora(t *testing.T) {
+	casos := map[string]string{"05/12/2026 14:30": "2026-12-05 14:30", "2026-12-05T08:05": "2026-12-05 08:05", "05/12/2026": "2026-12-05 00:00", "46361.5": "2026-12-05 12:00"}
+	for in, want := range casos {
+		d, err := DataHora(in)
+		if err != nil || d.Format("2006-01-02 15:04") != want {
+			t.Errorf("DataHora(%q) = %v, %v; quer %s", in, d, err, want)
+		}
+	}
+	if d, _ := Data("05/12/2026 14:30"); d.Format("2006-01-02") != "2026-12-05" {
+		t.Errorf("Data com hora: %v", d)
+	}
+}
