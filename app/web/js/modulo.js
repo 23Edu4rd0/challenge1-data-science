@@ -4,19 +4,20 @@ import * as dados from './dados.js';
 import { PAINEIS } from './paineis/index.js';
 import { renderImportar } from './importar.js';
 import { montar, descartar } from './graficos.js';
-import { renderKpis, criarTabela, abrirFormulario, avisar, confirmar, formatarCampo, modal, vazio } from './ui.js';
+import { renderKpis, criarTabela, avisar, confirmar, modal, vazio, menuSuspenso } from './ui.js';
 import { api } from './api.js';
-import { esc, fmt, html, normalizar, hojeISO, somaMeses, meses, debounce, $, $$ } from './util.js';
+import { editarRegistro, abrirLista as listaEmJanela, colunasDoEsquema as colunasEsq } from './registro.js';
+import { esc, fmt, html, normalizar, hojeISO, somaMeses, somaDias, difDias, meses, debounce, $, $$ } from './util.js';
 import { icone } from './icones.js';
 
 // estado por módulo (sobrevive à troca de página)
 const estados = {};
-const estadoDe = id => estados[id] ??= { aba: 'painel', filtros: {}, periodo: '12m', de: '', ate: '', busca: '' };
+const estadoDe = id => estados[id] ??= { aba: 'painel', filtros: {}, periodo: PAINEIS[id]?.periodoInicial || '12m', de: '', ate: '', busca: '' };
 
 export function filtrarPara(id, campo, valor) { const e = estadoDe(id); e.filtros = { [campo]: valor }; e.aba = 'painel'; e.busca = ''; }
 export function definirPeriodo(id, periodo) { estadoDe(id).periodo = periodo; }
 
-const PERIODOS = [['3m', '3 meses'], ['6m', '6 meses'], ['12m', '12 meses'], ['ano', 'Este ano'], ['tudo', 'Tudo']];
+const PERIODOS = [['30d', '30 dias'], ['3m', '3 meses'], ['6m', '6 meses'], ['12m', '12 meses'], ['ano', 'Este ano'], ['tudo', 'Tudo']];
 
 function intervalo(est, L, campoData) {
   const hoje = hojeISO();
@@ -26,6 +27,7 @@ function intervalo(est, L, campoData) {
   }
   if (est.periodo === 'custom') return { de: est.de || '0000-01-01', ate: est.ate || '9999-12-31' };
   if (est.periodo === 'ano') return { de: hoje.slice(0, 4) + '-01-01', ate: hoje };
+  if (est.periodo === '30d') return { de: somaDias(hoje, -29), ate: hoje };
   const n = { '3m': 3, '6m': 6, '12m': 12 }[est.periodo];
   return { de: somaMeses(hoje, -(n - 1)).slice(0, 7) + '-01', ate: hoje };
 }
@@ -42,7 +44,7 @@ export async function paginaModulo(raiz, id, definirTitulo) {
       </div>
       <div class="direita">
         <button class="btn" data-acao="imprimir" title="Imprimir ou salvar em PDF">${icone('imprimir')}</button>
-        <a class="btn" href="${api.urlExportar(id)}" title="Baixar todos os registros em CSV (abre no Excel)">${icone('baixar')}Exportar</a>
+        <button class="btn" data-acao="exportar" title="Baixar em Excel ou CSV">${icone('baixar')}Exportar</button>
         <button class="btn primario" data-acao="novo">${icone('mais')}Novo registro</button>
       </div>
     </div>
@@ -53,24 +55,27 @@ export async function paginaModulo(raiz, id, definirTitulo) {
   $('[data-acao=imprimir]', raiz).onclick = () => window.print();
   $$('[data-aba]', raiz).forEach(b => b.onclick = () => { est.aba = b.dataset.aba; desenhar(); });
 
-  let L = [], tabelaDados = null;
-
-  async function editar(r) {
-    abrirFormulario({
-      modulo: esq, registro: r, sugestoes: dados.sugestoes(id, L),
-      salvar: async reg => { await dados.salvar(id, r, reg); avisar(r ? 'Alterações salvas' : 'Registro adicionado'); },
-      excluir: async () => { const desfazer = await dados.excluir(id, [r]); avisar('Registro excluído', { acao: desfazer }); },
-    });
-  }
+  let L = [], D = {}, tabelaDados = null;
+  const editar = r => editarRegistro(id, r);
+  const baixar = url => Object.assign(document.createElement('a'), { href: url }).click();
+  menuSuspenso($('[data-acao=exportar]', raiz), [
+    { rotulo: 'Excel · tudo', sub: 'todos os registros da aba', icone: 'planilha', acao: () => baixar(api.urlExportar(id, 'xlsx')) },
+    { rotulo: 'Excel · só o filtrado', sub: 'respeita período, filtros e busca', icone: 'filtro', acao: () => api.exportarSelecao(id, aplicar().map(r => r.id)).catch(e => avisar(e.message, { erro: true })) },
+    '-',
+    { rotulo: 'CSV · tudo', sub: 'separado por ponto e vírgula', icone: 'arquivo', acao: () => baixar(api.urlExportar(id, 'csv')) },
+    { rotulo: 'Planilha modelo', sub: 'colunas prontas para preencher', icone: 'baixar', acao: () => baixar(api.urlModelo(id)) },
+  ]);
 
   // ---------- filtros ----------
   const rotuloCampo = c => def.rotulos?.[c] || esq.campos.find(x => x.chave === c)?.rotulo || c;
-  function aplicar(ignorar) {
-    const { de, ate } = intervalo(est, L, def.periodo);
+  // janela: {de, ate} para outro período (comparação); null = sem recorte de período
+  function aplicar(ignorar, janela) {
+    const { de, ate } = janela || intervalo(est, L, def.periodo);
+    const recortar = def.periodo && (janela !== undefined ? janela !== null : est.periodo !== 'tudo');
     const busca = normalizar(est.busca).trim();
     const chavesBusca = def.busca || esq.campos.filter(c => c.tipo === 'texto').map(c => c.chave);
     return L.filter(r => {
-      if (def.periodo && est.periodo !== 'tudo') { const d = r[def.periodo]; if (!d || d < de || d > ate) return false; }
+      if (recortar) { const d = r[def.periodo]?.slice(0, 10); if (!d || d < de || d > ate) return false; }
       for (const k in est.filtros) if (k !== ignorar && String(r[k]) !== String(est.filtros[k])) return false;
       if (busca && !chavesBusca.some(k => normalizar(r[k]).includes(busca))) return false;
       return true;
@@ -104,13 +109,8 @@ export async function paginaModulo(raiz, id, definirTitulo) {
   }
 
   // ---------- corpo ----------
-  function colunasDoEsquema() {
-    return esq.campos.map(c => ({ chave: c.chave, rotulo: c.rotulo.replace(/ \(R\$\)| \(Gbps\)/, ''), dir: ['moeda', 'numero', 'inteiro'].includes(c.tipo), html: r => formatarCampo(c, r[c.chave]) }));
-  }
-  function abrirLista(titulo, linhas, colunas) {
-    const m = modal({ titulo: `${titulo} · ${fmt.n(linhas.length)}`, corpo: '<div></div>', classe: 'largo', rodape: null });
-    criarTabela(m.corpo.firstChild, { colunas: colunas || def.colunasLista?.(esq) || colunasDoEsquema(), linhas, porPagina: 15, aoClicar: r => editar(r), alturaMax: '60vh' });
-  }
+  const colunasDoEsquema = () => colunasEsq(id);
+  const abrirLista = (titulo, linhas, colunas) => listaEmJanela(id, titulo, linhas, colunas);
 
   function desenharCorpo() {
     descartar(corpo);
@@ -124,13 +124,21 @@ export async function paginaModulo(raiz, id, definirTitulo) {
   function desenharDados() {
     const F = aplicar();
     if (!tabelaDados || !corpo.querySelector('.tabela')) {
-      corpo.innerHTML = `<div class="cartao"><header><div><h3>Registros</h3><span class="sub">Clique numa linha para editar · marque várias para excluir de uma vez</span></div>
-        <div class="acoes"><button class="btn perigo" data-excluir-sel hidden>${icone('lixo')}Excluir selecionados</button></div></header><div data-t></div></div>`;
-      const bx = $('[data-excluir-sel]', corpo);
+      corpo.innerHTML = `<div class="cartao"><header><div><h3>Registros</h3><span class="sub">Clique numa linha para editar · marque várias para editar ou excluir de uma vez</span></div>
+        <div class="acoes"><button class="btn" data-editar-sel hidden>${icone('lapis2')}Editar selecionados</button><button class="btn perigo" data-excluir-sel hidden>${icone('lixo')}Excluir selecionados</button></div></header><div data-t></div></div>`;
+      const bx = $('[data-excluir-sel]', corpo), be = $('[data-editar-sel]', corpo);
       tabelaDados = criarTabela($('[data-t]', corpo), {
-        colunas: colunasDoEsquema(), linhas: F, selecionavel: true, porPagina: 50, aoClicar: r => editar(r),
-        aoSelecionar: ids => { bx.hidden = !ids.length; bx.innerHTML = `${icone('lixo')}Excluir ${ids.length} selecionado(s)`; },
+        colunas: [...colunasDoEsquema(), { chave: 'atualizado_em', rotulo: 'Atualizado', html: r => `<span class="sub">${fmt.quando(r.atualizado_em)}</span>` }],
+        linhas: F, selecionavel: true, porPagina: 50, aoClicar: r => editar(r),
+        aoSelecionar: ids => {
+          bx.hidden = be.hidden = !ids.length;
+          bx.innerHTML = `${icone('lixo')}Excluir ${ids.length}`; be.innerHTML = `${icone('lapis2')}Editar ${ids.length} de uma vez`;
+        },
       });
+      be.onclick = () => {
+        const ids = new Set(tabelaDados.selecionados());
+        editarEmMassa(L.filter(r => ids.has(r.id)));
+      };
       bx.onclick = async () => {
         const ids = new Set(tabelaDados.selecionados()), regs = L.filter(r => ids.has(r.id));
         if (!await confirmar(`Excluir ${regs.length} registro(s)?`, 'Você poderá desfazer logo em seguida pelo aviso no canto da tela.')) return;
@@ -140,12 +148,57 @@ export async function paginaModulo(raiz, id, definirTitulo) {
     } else tabelaDados.atualizar(F);
   }
 
+  // edição em massa: escolhe o campo e o novo valor; o aviso permite desfazer
+  function editarEmMassa(regs) {
+    const campos = esq.campos;
+    const corpoM = html(`<form><p class="sub" style="margin-top:0">${fmt.n(regs.length)} registro(s) selecionado(s). O novo valor substitui o atual em todos eles.</p>
+      <div class="form-grade"><label class="rotulo">Campo<select class="campo" name="campo">${campos.map(c => `<option value="${c.chave}">${esc(c.rotulo)}</option>`).join('')}</select></label>
+      <label class="rotulo">Novo valor<span data-entrada></span></label></div><div class="erro-form" hidden></div></form>`);
+    const entrada = $('[data-entrada]', corpoM), selCampo = $('[name=campo]', corpoM);
+    const desenharEntrada = () => {
+      const c = campos.find(x => x.chave === selCampo.value);
+      entrada.innerHTML = c.tipo === 'opcao' ? `<select class="campo" name="valor">${c.obrigatorio ? '' : '<option value="">— (vazio)</option>'}${c.opcoes.map(o => `<option>${esc(o)}</option>`).join('')}</select>`
+        : `<input class="campo" name="valor" type="${c.tipo === 'data' ? 'date' : c.tipo === 'datahora' ? 'datetime-local' : 'text'}" ${['moeda', 'numero', 'inteiro'].includes(c.tipo) ? 'inputmode="decimal"' : ''}>`;
+    };
+    selCampo.onchange = desenharEntrada; desenharEntrada();
+    const rod = html(`<div style="display:contents"><button class="btn" data-n>Cancelar</button><button class="btn primario" data-s>Aplicar a ${fmt.n(regs.length)}</button></div>`);
+    const m = modal({ titulo: `Editar em massa · ${esq.nome}`, corpo: corpoM, rodape: rod, classe: 'estreito' });
+    $('[data-n]', rod).onclick = m.fechar;
+    const aplicarMassa = async () => {
+      const campo = selCampo.value, valor = $('[name=valor]', corpoM).value, c = campos.find(x => x.chave === campo);
+      const caixa = $('.erro-form', corpoM);
+      if (c.obrigatorio && !valor.trim()) { caixa.hidden = false; caixa.textContent = `${c.rotulo} é obrigatório.`; return; }
+      try {
+        const r = await dados.editarMassa(id, regs, campo, valor);
+        m.fechar(); tabelaDados?.limparSelecao();
+        avisar(`${fmt.n(r.alterados)} registro(s) alterado(s)`, { acao: r.desfazer, ms: 9000 });
+      } catch (e) { caixa.hidden = false; caixa.textContent = e.message; }
+    };
+    $('[data-s]', rod).onclick = aplicarMassa;
+    corpoM.onsubmit = e => { e.preventDefault(); aplicarMassa(); };
+  }
+
+  // período anterior de mesmo tamanho (para comparar os indicadores)
+  function janelaAnterior() {
+    if (!def.periodo || est.periodo === 'tudo') return null;
+    const { de, ate } = intervalo(est, L, def.periodo);
+    if (de < '1900' || ate > '9000') return null;
+    const n = difDias(ate, de) + 1, ant = { de: somaDias(de, -n), ate: somaDias(de, -1) };
+    // só compara se há dados cobrindo o período anterior inteiro (senão a variação engana)
+    const primeiro = L.reduce((m, r) => { const d = r[def.periodo]?.slice(0, 10); return d && d < m ? d : m; }, '9999');
+    return primeiro <= somaDias(ant.de, 7) ? ant : null;
+  }
+
   function desenharPainel() {
     const sel = c => est.filtros[c];
+    const ant = janelaAnterior(), Lant = ant ? aplicar(undefined, ant) : null;
     const ctx = {
-      L: aplicar(), Lsem: c => aplicar(c), todos: L, sel, hoje: hojeISO(), esquema: esq,
+      L: aplicar(), Lsem: c => aplicar(c), Lper: () => aplicar(undefined, null), Lant, todos: L, D, sel, hoje: hojeISO(), esquema: esq,
       periodo: intervalo(est, L, def.periodo), meses: () => { const p = intervalo(est, L, def.periodo); return meses(p.de, p.ate); },
       filtrar: alternarFiltro, abrirLista, editar, colunasDoEsquema,
+      // comparação com o período anterior: comp(ls => ls.length, 'maior')
+      comp: (f, bom = 'maior', extra = {}) => Lant && Lant.length ? { atual: f(ctx.L), anterior: f(Lant), bom, ...extra } : null,
+      nomePeriodo: est.periodo,
     };
     if (!L.length) { corpo.innerHTML = `<div class="cartao">${vazio('Ainda não há dados neste módulo. Use “Importar” para carregar uma planilha ou “Novo registro”.', 'arquivo')}</div>`; return; }
     const p = def.painel(ctx);
@@ -172,7 +225,10 @@ export async function paginaModulo(raiz, id, definirTitulo) {
   function desenhar() { desenharFiltros(); desenharCorpo(); }
 
   async function carregar() {
-    try { L = await dados.linhas(id); }
+    try {
+      L = await dados.linhas(id);
+      D = Object.fromEntries(await Promise.all((def.usa || []).map(async u => [u, await dados.linhas(u)])));
+    }
     catch (e) { corpo.innerHTML = `<div class="cartao">${vazio('Não foi possível carregar os dados: ' + e.message, 'alerta')}</div>`; return; }
     desenhar();
   }
@@ -180,10 +236,11 @@ export async function paginaModulo(raiz, id, definirTitulo) {
   await carregar();
   // se os dados mudarem (edição, importação), recarrega mantendo filtros e aba
   // na aba Importar só atualiza os dados em memória, para não apagar o resultado do assistente
+  const recarregar = debounce(carregar, 60);
   const sair = dados.aoMudar(m => {
-    if (m !== id) return;
+    if (m !== id && !def.usa?.includes(m)) return;
     if (est.aba === 'importar') dados.linhas(id).then(x => { L = x; }).catch(() => {});
-    else carregar();
+    else recarregar();
   });
   return () => { sair(); descartar(raiz); };
 }

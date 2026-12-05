@@ -47,7 +47,7 @@ export default {
 
     return {
       kpis: [
-        { rotulo: 'Projetos', valor: fmt.n(L.length), detalhe: `${fmt.n(abertos.length)} em aberto`, aoClicar: lista('Projetos', L) },
+        { rotulo: 'Projetos', valor: fmt.n(L.length), detalhe: ` ${fmt.n(abertos.length)} em aberto`, comparar: ctx.comp(ls => ls.length, 'maior', { rotulo: 'abertos vs período anterior' }), aoClicar: lista('Projetos', L) },
         { rotulo: 'Em andamento', valor: fmt.n(abertos.length - atrasados.length), detalhe: 'dentro do prazo', cor: 'azul', aoClicar: lista('Em aberto e no prazo', abertos.filter(r => !r.atrasado)) },
         { rotulo: 'Atrasados', valor: fmt.n(atrasados.length), tom: atrasados.length ? 'critico' : 'bom', cor: 'vermelho', detalhe: `${fmt.pct(atrasados.length / (abertos.length || 1))} dos em aberto`, aoClicar: lista('Projetos atrasados', atrasados) },
         { rotulo: 'Urgentes', valor: fmt.n(urgentes.length), tom: urgentes.length ? 'atencao' : '', cor: 'amarelo', detalhe: 'prioridade alta ou crítica', aoClicar: lista('Projetos urgentes', urgentes) },

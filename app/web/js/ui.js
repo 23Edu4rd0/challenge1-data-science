@@ -11,6 +11,11 @@ const TONS = {
   'Receita': 'bom', 'Despesa': 'critico', 'Crítico': 'critico', 'Alerta': 'atencao', 'Normal': 'bom', 'Crítica': 'critico', 'Atenção': 'atencao',
   'Vencido': 'critico', 'A vencer': 'atencao', 'Vence em 90 dias': 'atencao', 'Em dia': 'bom',
   'Sim': 'bom', 'Não': 'neutro', 'Cedemos': 'lilas', 'Recebemos': 'azul', 'Ambas as partes': 'neutro',
+  'Aberto': 'atencao', 'Em atendimento': 'azul', 'Aguardando cliente': 'lilas', 'Resolvido': 'bom', 'Cancelado': 'neutro',
+  'Agendada': 'azul', 'Em execução': 'atencao', 'Improdutiva': 'critico', 'Reagendada': 'lilas',
+  'No prazo': 'bom', 'Fora do prazo': 'critico', 'SLA estourado': 'critico', 'Dentro do SLA': 'bom',
+  'Atingida': 'bom', 'Em risco': 'atencao', 'Não atingida': 'critico', 'Sem dados': 'neutro',
+  'criou': 'bom', 'editou': 'azul', 'editou em massa': 'lilas', 'excluiu': 'critico', 'importou': 'bom', 'substituiu tudo': 'atencao', 'desfez importação': 'atencao',
 };
 export const selo = (v, tom) => v == null || v === '' ? '<span class="sub">—</span>' : `<span class="selo ${tom || TONS[v] || 'neutro'}">${esc(v)}</span>`;
 
@@ -20,6 +25,7 @@ export function formatarCampo(campo, v) {
   switch (campo.tipo) {
     case 'moeda': return fmt.brl2(v);
     case 'data': return fmt.data(v);
+    case 'datahora': return fmt.dataHora(v);
     case 'numero': return fmt.n1(v);
     case 'inteiro': return fmt.n(v);
     case 'opcao': return selo(v);
@@ -67,12 +73,24 @@ export function confirmar(titulo, texto, { rotulo = 'Excluir', perigo = true } =
 }
 
 // ---------- KPIs ----------
-/** kpis: [{rotulo, valor, detalhe, tom, cor, aoClicar, dica}] */
+/**
+ * kpis: [{rotulo, valor, detalhe, tom, cor, aoClicar, dica, comparar}]
+ * comparar: {atual, anterior, bom: 'maior'|'menor', rotulo, pontos} → selo "▲ 12%" contra o período anterior
+ */
+export function variacao({ atual, anterior, bom = 'maior', rotulo = 'vs período anterior', pontos = false }) {
+  if (atual == null || anterior == null || !Number.isFinite(atual) || !Number.isFinite(anterior) || (!pontos && anterior === 0)) return '';
+  const d = pontos ? (atual - anterior) * 100 : (atual - anterior) / Math.abs(anterior);
+  if (Math.abs(d) < (pontos ? 0.05 : 0.0005)) return `<span class="var neutra" title="${esc(rotulo)}">= estável</span>`;
+  const sobe = d > 0, positivo = sobe === (bom === 'maior');
+  const txt = pontos ? `${Math.abs(d).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} p.p.` : fmt.pct(Math.abs(d), Math.abs(d) < 0.1 ? 1 : 0);
+  return `<span class="var ${bom === 'neutro' ? 'neutra' : positivo ? 'boa' : 'ruim'}" title="${esc(rotulo)}">${sobe ? '▲' : '▼'} ${txt}</span>`;
+}
 export function renderKpis(el, kpis) {
   el.innerHTML = '';
   for (const k of kpis) {
+    const v = k.comparar ? variacao(k.comparar) : '';
     const b = html(`<button class="kpi ${k.tom || ''}" style="--cor:${k.cor ? `var(--${k.cor})` : 'transparent'}" ${k.aoClicar ? 'data-clicavel' : 'tabindex="-1"'} title="${esc(k.dica || (k.aoClicar ? 'Clique para ver a lista' : ''))}">
-      <span class="rot">${esc(k.rotulo)}</span><span class="val">${k.valor}</span><span class="det">${k.detalhe || '&nbsp;'}</span></button>`);
+      <span class="rot">${esc(k.rotulo)}</span><span class="val">${k.valor}</span><span class="det">${v}${k.detalhe || (v ? '' : '&nbsp;')}</span></button>`);
     if (k.aoClicar) b.onclick = k.aoClicar;
     el.append(b);
   }
@@ -141,6 +159,7 @@ export function criarTabela(el, { colunas, linhas = [], porPagina = 50, selecion
 // ---------- Formulário gerado pelo esquema ----------
 const paraEntrada = (campo, v) => {
   if (v == null) return '';
+  if (campo.tipo === 'datahora') return String(v).replace(' ', 'T');
   if (campo.tipo === 'moeda' || campo.tipo === 'numero') return String(v).replace('.', ',');
   return String(v);
 };
@@ -149,7 +168,7 @@ const paraEntrada = (campo, v) => {
  * Abre o formulário de um registro (novo ou existente).
  * salvar(reg) e excluir() devem devolver promessas; sugestoes: {campo: [valores existentes]}
  */
-export function abrirFormulario({ modulo, registro, sugestoes = {}, salvar, excluir }) {
+export function abrirFormulario({ modulo, registro, sugestoes = {}, salvar, excluir, historico, duplicar }) {
   const novo = !registro?.id;
   const corpo = html(`<form novalidate><div class="erro-form" hidden></div><div class="form-grade"></div></form>`);
   const grade = $('.form-grade', corpo);
@@ -160,6 +179,8 @@ export function abrirFormulario({ modulo, registro, sugestoes = {}, salvar, excl
       entrada = `<select class="campo" name="${c.chave}">${c.obrigatorio ? '' : '<option value="">—</option>'}${!v && c.obrigatorio ? '<option value="" selected disabled>Selecione…</option>' : ''}${c.opcoes.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     } else if (c.tipo === 'data') {
       entrada = `<input class="campo" type="date" name="${c.chave}" value="${esc(v)}">`;
+    } else if (c.tipo === 'datahora') {
+      entrada = `<input class="campo" type="datetime-local" name="${c.chave}" value="${esc(v)}">`;
     } else {
       const numerico = ['moeda', 'numero', 'inteiro'].includes(c.tipo);
       const lista = sugestoes[c.chave]?.length ? `list="sug-${c.chave}"` : '';
@@ -169,6 +190,8 @@ export function abrirFormulario({ modulo, registro, sugestoes = {}, salvar, excl
     grade.append(html(`<label class="rotulo">${esc(c.rotulo)}${c.obrigatorio ? ' <span class="obrig" title="Obrigatório">*</span>' : ''}${entrada}${c.ajuda ? `<span class="ajuda">${esc(c.ajuda)}</span>` : ''}</label>`));
   }
   const rod = html(`<div style="display:contents">${!novo && excluir ? `<button type="button" class="btn perigo esq" data-excluir>${icone('lixo')}Excluir</button>` : ''}
+    ${!novo && historico ? `<button type="button" class="btn ${excluir ? '' : 'esq'}" data-historico title="Quem alterou e o que mudou">${icone('historico')}Histórico</button>` : ''}
+    ${!novo && duplicar ? `<button type="button" class="btn" data-duplicar title="Abrir um novo registro com estes dados">${icone('copiar')}Duplicar</button>` : ''}
     <button type="button" class="btn" data-cancelar>Cancelar</button><button type="button" class="btn primario" data-salvar>${novo ? 'Adicionar' : 'Salvar alterações'}</button></div>`);
   const m = modal({ titulo: novo ? `Novo registro · ${modulo.nome}` : `Editar · ${modulo.nome}`, corpo, rodape: rod });
   const caixaErro = $('.erro-form', corpo);
@@ -186,9 +209,34 @@ export function abrirFormulario({ modulo, registro, sugestoes = {}, salvar, excl
   $('[data-salvar]', rod).onclick = enviar;
   corpo.onsubmit = e => { e.preventDefault(); enviar(); };
   corpo.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) enviar(); });
+  const bh = $('[data-historico]', rod);
+  if (bh) bh.onclick = historico;
+  const bd = $('[data-duplicar]', rod);
+  if (bd) bd.onclick = () => { m.fechar(); duplicar(); };
   const bx = $('[data-excluir]', rod);
   if (bx) bx.onclick = async () => { if (await confirmar('Excluir registro?', 'Esta ação remove o registro do banco.')) { await excluir(); m.fechar(); } };
   return m;
+}
+
+// ---------- menu suspenso ----------
+/** itens: [{rotulo, icone, acao, dica}] ou '-' para separador */
+export function menuSuspenso(botao, itens) {
+  botao.setAttribute('aria-haspopup', 'menu');
+  botao.onclick = e => {
+    e.stopPropagation();
+    if ($('.menu-suspenso')) { $('.menu-suspenso').remove(); return; }
+    const m = html(`<div class="menu-suspenso" role="menu">${itens.map((it, i) => it === '-' ? '<hr>' : `<button role="menuitem" data-i="${i}" title="${esc(it.dica || '')}">${it.icone ? icone(it.icone) : ''}<span>${esc(it.rotulo)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></button>`).join('')}</div>`);
+    document.body.append(m);
+    const r = botao.getBoundingClientRect();
+    m.style.top = `${r.bottom + window.scrollY + 6}px`;
+    m.style.left = `${Math.max(8, Math.min(r.right + window.scrollX - m.offsetWidth, window.innerWidth - m.offsetWidth - 8))}px`;
+    const fechar = () => { m.remove(); document.removeEventListener('click', fora); document.removeEventListener('keydown', esc_); };
+    const fora = ev => { if (!m.contains(ev.target)) fechar(); };
+    const esc_ = ev => { if (ev.key === 'Escape') fechar(); };
+    setTimeout(() => { document.addEventListener('click', fora); document.addEventListener('keydown', esc_); });
+    m.onclick = ev => { const b = ev.target.closest('[data-i]'); if (b) { fechar(); itens[+b.dataset.i].acao(); } };
+    m.querySelector('button')?.focus();
+  };
 }
 
 export function vazio(texto, ic = 'info') { return `<div class="vazio">${icone(ic)}${esc(texto)}</div>`; }

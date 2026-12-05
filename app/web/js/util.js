@@ -20,6 +20,20 @@ export const fmt = {
   nc(v) { const a = Math.abs(v); return a >= 1e6 ? nf1.format(v / 1e6) + ' mi' : a >= 1e4 ? nf0.format(v / 1e3) + ' mil' : nf0.format(v); },
   pct: (v, casas = 0) => v == null || !Number.isFinite(v) ? '—' : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: casas, minimumFractionDigits: casas }) + '%',
   data: s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '—',
+  dataHora: s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) + (s.length > 10 ? ' ' + s.slice(11, 16) : '') : '—',
+  // 1,5 h / 45 min / 2,3 dias
+  horas(h) {
+    if (h == null || !Number.isFinite(h)) return '—';
+    if (h < 1) return nf0.format(h * 60) + ' min';
+    if (h < 48) return nf1.format(h) + ' h';
+    return nf1.format(h / 24) + ' dias';
+  },
+  // 05/12 14:30 (ISO do servidor, em UTC) → hora local
+  quando(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: d.getFullYear() === new Date().getFullYear() ? undefined : '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  },
   mes(s) { const [a, m] = s.split('-'); return MESES[+m - 1] + '/' + a.slice(2); },
   mesLongo(s) { const [a, m] = s.split('-'); return MESES_LONGOS[+m - 1] + ' de ' + a; },
 };
@@ -32,6 +46,8 @@ export const normalizar = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]
 export const hojeISO = () => new Date().toISOString().slice(0, 10);
 export function somaDias(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 export function somaMeses(iso, n) { const d = new Date(iso.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); }
+// "AAAA-MM-DD HH:MM" (sem fuso) → milissegundos, no horário local
+export const msDe = s => s ? Date.parse(s.length > 10 ? s.replace(' ', 'T') : s + 'T00:00') : NaN;
 export const difDias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
 // lista de meses "AAAA-MM" entre duas datas (inclusive)
 export function meses(de, ate) {

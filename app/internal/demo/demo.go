@@ -32,8 +32,9 @@ var regionais = []string{"DIV", "LAV", "TAU", "UNA", "MOC"}
 var bairros = []string{"Centro", "Jardim América", "Santa Rita", "São José", "Vila Nova", "Bom Pastor", "Planalto", "Industrial", "Esplanada", "Boa Vista", "Santo Antônio", "Nossa Senhora das Graças", "Primavera", "Universitário", "Cidade Nova"}
 
 type gerador struct {
-	r    *rand.Rand
-	hoje time.Time
+	r     *rand.Rand
+	hoje  time.Time // início do dia
+	agora time.Time // momento da geração: nada acontece depois dele
 }
 
 func (g *gerador) cidade() cidade {
@@ -76,7 +77,13 @@ func arred(v float64, casas int) float64 {
 
 // Gerar devolve registros por módulo. A semente fixa faz a demonstração ser sempre a mesma.
 func Gerar(hoje time.Time) map[string][]map[string]any {
-	g := &gerador{r: rand.New(rand.NewPCG(42, 2026)), hoje: hoje.Truncate(24 * time.Hour)}
+	// datas e horas saem no fuso do servidor (o mesmo que as pessoas usam na tela)
+	local := hoje.Local()
+	g := &gerador{r: rand.New(rand.NewPCG(42, 2026)), hoje: time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)}
+	g.agora = time.Date(local.Year(), local.Month(), local.Day(), local.Hour(), local.Minute(), 0, 0, time.UTC)
+	if g.agora.Sub(g.hoje) < 2*time.Hour { // logo depois da meia-noite: usa o fim da manhã anterior como referência
+		g.agora = g.hoje.Add(-14 * time.Hour)
+	}
 	b2b := g.b2b()
 	postes := g.postes()
 	mods := map[string][]map[string]any{"b2b": b2b}

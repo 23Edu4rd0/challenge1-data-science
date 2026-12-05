@@ -6,5 +6,10 @@ import estoque from './estoque.js';
 import financeiro from './financeiro.js';
 import postes from './postes.js';
 import swap from './swap.js';
+import clientes from './clientes.js';
+import chamados from './chamados.js';
+import os from './os.js';
+import rede from './rede.js';
+import metas from './metas.js';
 
-export const PAINEIS = { b2b, b2c, estoque, financeiro, postes, swap };
+export const PAINEIS = { clientes, b2b, b2c, chamados, os, rede, estoque, postes, swap, financeiro, metas };

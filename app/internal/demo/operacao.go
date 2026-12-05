@@ -69,7 +69,7 @@ func (g *gerador) chamados() []map[string]any {
 	sla := map[string]float64{"Sem conexão": 8, "Lentidão": 24, "Instabilidade": 24, "Wi-Fi": 24, "Financeiro": 48, "Mudança de plano": 48, "Mudança de endereço": 72, "Cancelamento": 24, "Outros": 48}
 	lento := map[string]float64{"DIV": 0.9, "LAV": 1.0, "TAU": 1.05, "UNA": 1.6, "MOC": 0.85}
 	horas := []int{0, 0, 0, 0, 0, 0, 1, 3, 7, 10, 10, 9, 7, 7, 8, 8, 8, 8, 9, 10, 9, 7, 4, 2}
-	agora := g.hoje.Add(10 * time.Hour)
+	agora := g.agora
 	var out []map[string]any
 	n := 0
 	for dia := 90; dia >= 0; dia-- {
@@ -240,7 +240,7 @@ func (g *gerador) rede() []map[string]any {
 		"Ataque DDoS":              {"Ataque volumétrico mitigado no upstream"},
 		"Outros":                   {"Configuração incorreta revertida", "Falha no DNS recursivo"},
 	}
-	agora := g.hoje.Add(10 * time.Hour)
+	agora := g.agora
 	var out []map[string]any
 	n := 0
 	for dia := 365; dia >= 0; dia-- {
@@ -290,6 +290,13 @@ func (g *gerador) rede() []map[string]any {
 			out = append(out, reg)
 		}
 	}
+	// um rompimento acontecendo agora, para o NOC ter o que mostrar
+	ini := agora.Add(-95 * time.Minute)
+	out = append(out, map[string]any{
+		"codigo": fmt.Sprintf("NOC-%s-%03d", ini.Format("0601"), n+1), "tipo": "Rompimento de fibra", "regional": "MOC", "cidade": "Montes Claros",
+		"equipamento": "OLT-MOC-02", "inicio": dh(ini), "clientes": int64(1840), "status": "Em andamento",
+		"descricao": "Cabo do backbone rompido na Av. Deputado Esteves Rodrigues; equipe a caminho",
+	})
 	return out
 }
 
@@ -305,7 +312,6 @@ func metas() []map[string]any {
 		m("Crescimento líquido (clientes/mês)", nil, 450, "Diretoria comercial"),
 		m("ARPU (R$)", nil, 118, "Diretoria comercial"),
 		m("Projetos B2B entregues no prazo (%)", nil, 85, "Coordenação B2B"),
-		m("Ocupação da rede B2C (%)", nil, 75, "Engenharia"),
 		m("SLA de atendimento cumprido (%)", nil, 90, "Coordenação de suporte"),
 		m("Satisfação no atendimento (%)", nil, 85, "Coordenação de suporte"),
 		m("Tempo médio de solução (h)", nil, 10, "Coordenação de suporte"),
@@ -314,7 +320,6 @@ func metas() []map[string]any {
 		m("MTTR da rede (h)", nil, 4, "NOC"),
 		m("Margem financeira (%)", nil, 15, "Financeiro"),
 		m("Postes regularizados (%)", nil, 85, "Regulatório"),
-		m("Saldos de estoque abaixo do mínimo", nil, 10, "Almoxarifado"),
 	}
 	for i, r := range regionais {
 		out = append(out, m("Churn mensal (%)", r, []float64{1.5, 2.0, 1.8, 2.2, 1.4}[i], "Gerente "+r))

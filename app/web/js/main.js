@@ -3,19 +3,24 @@ import * as dados from './dados.js';
 import { PAINEIS } from './paineis/index.js';
 import { paginaModulo, definirPeriodo } from './modulo.js';
 import { paginaInicio, alertas } from './inicio.js';
-import { abrirFormulario, avisar, modal } from './ui.js';
+import { paginaGestao } from './gestao.js';
+import { editarRegistro } from './registro.js';
+import { avisar, modal } from './ui.js';
+import { usuario } from './api.js';
 import { esc, html, normalizar, $, $$ } from './util.js';
 import { icone } from './icones.js';
 
 const MENU = [
   { id: 'inicio', nome: 'Início' },
-  { grupo: 'Comercial' }, { id: 'b2b', nome: 'B2B' }, { id: 'b2c', nome: 'B2C' },
-  { grupo: 'Operação' }, { id: 'estoque', nome: 'Estoque' }, { id: 'postes', nome: 'Postes e concessionárias' }, { id: 'swap', nome: 'SWAP' },
-  { grupo: 'Gestão' }, { id: 'financeiro', nome: 'Financeiro' },
+  { grupo: 'Comercial' }, { id: 'clientes', nome: 'Clientes' }, { id: 'b2b', nome: 'B2B' }, { id: 'b2c', nome: 'B2C · ocupação' },
+  { grupo: 'Atendimento e campo' }, { id: 'chamados', nome: 'Atendimento' }, { id: 'os', nome: 'Ordens de serviço' },
+  { grupo: 'Rede e infraestrutura' }, { id: 'rede', nome: 'Rede (NOC)' }, { id: 'postes', nome: 'Postes e concessionárias' }, { id: 'swap', nome: 'SWAP' }, { id: 'estoque', nome: 'Estoque' },
+  { grupo: 'Gestão' }, { id: 'financeiro', nome: 'Financeiro' }, { id: 'metas', nome: 'Metas' }, { id: 'gestao', nome: 'Gestão de dados' },
 ];
+const PAGINAS = { inicio: paginaInicio, gestao: paginaGestao };
 
 const raizApp = $('#app'), main = $('main'), titulo = $('#titulo'), subtitulo = $('#subtitulo');
-let limparPagina = null;
+let limparPagina = null, paginaAtual = null;
 
 function definirTitulo(t, s) { titulo.textContent = t; subtitulo.textContent = s || ''; document.title = `${t} · Painel`; }
 
@@ -26,13 +31,14 @@ function desenharMenu() {
 
 async function rota() {
   const id = location.hash.replace(/^#\/?/, '') || 'inicio';
-  if (id !== 'inicio' && !PAINEIS[id]) { location.hash = '#/inicio'; return; }
+  if (!PAGINAS[id] && !PAINEIS[id]) { location.hash = '#/inicio'; return; }
   $$('.menu a').forEach(a => a.classList.toggle('ativo', a.dataset.id === id));
   raizApp.classList.remove('menu-aberto');
   if (limparPagina) limparPagina();
   limparPagina = null;
   window.scrollTo(0, 0);
-  limparPagina = id === 'inicio' ? await paginaInicio(main, definirTitulo, navegar) : await paginaModulo(main, id, definirTitulo);
+  paginaAtual = id;
+  limparPagina = PAGINAS[id] ? await PAGINAS[id](main, definirTitulo, navegar) : await paginaModulo(main, id, definirTitulo);
 }
 
 function navegar(id, periodo) {
@@ -101,11 +107,7 @@ async function abrirBusca() {
     m.fechar();
     if (x.tipo === 'pagina') return navegar(x.id);
     navegar(x.mod);
-    abrirFormulario({
-      modulo: dados.esquemaDe(x.mod), registro: x.r, sugestoes: dados.sugestoes(x.mod, D[x.mod]),
-      salvar: async reg => { await dados.salvar(x.mod, x.r, reg); avisar('Alterações salvas'); },
-      excluir: async () => { const desfazer = await dados.excluir(x.mod, [x.r]); avisar('Registro excluído', { acao: desfazer }); },
-    });
+    editarRegistro(x.mod, x.r);
   };
   inp.oninput = () => { ativo = 0; desenhar(); };
   inp.onkeydown = e => {
@@ -123,11 +125,44 @@ document.addEventListener('keydown', e => {
 });
 $('.abrir-menu').onclick = () => raizApp.classList.toggle('menu-aberto');
 
+// ---------- quem está usando (vai para o histórico de alterações) ----------
+function desenharUsuario() {
+  const n = usuario.nome(), b = $('#usuario');
+  b.innerHTML = `${icone('usuario')}<span>${n ? esc(n) : 'Identifique-se'}</span>`;
+  b.classList.toggle('sem-nome', !n);
+  b.title = n ? 'Seu nome aparece no histórico de alterações · clique para trocar' : 'Informe seu nome para que suas alterações fiquem registradas';
+}
+function pedirNome() {
+  const corpo = html(`<form><p class="sub" style="margin-top:0">O nome fica salvo neste navegador e aparece no histórico de cada alteração que você fizer.</p>
+    <label class="rotulo">Seu nome<input class="campo" name="nome" maxlength="60" value="${esc(usuario.nome())}" autofocus></label></form>`);
+  const rod = html('<div style="display:contents"><button class="btn" data-n>Cancelar</button><button class="btn primario" data-s>Salvar</button></div>');
+  const m = modal({ titulo: 'Quem está usando?', corpo, rodape: rod, classe: 'estreito' });
+  const salvar = () => { usuario.definir($('[name=nome]', corpo).value); desenharUsuario(); m.fechar(); };
+  $('[data-n]', rod).onclick = m.fechar; $('[data-s]', rod).onclick = salvar;
+  corpo.onsubmit = e => { e.preventDefault(); salvar(); };
+}
+$('#usuario').onclick = pedirNome;
+
+// ---------- atualização automática: se outra pessoa alterar os dados, a tela se atualiza ----------
+async function vigiar() {
+  if (document.hidden || $('.fundo-modal') || document.activeElement?.matches('input,textarea,select')) return;
+  try {
+    if (await dados.verificarMudancas()) {
+      if (PAGINAS[paginaAtual] && paginaAtual !== 'gestao') rota();
+      avisar('Dados atualizados com alterações recentes');
+    }
+  } catch { /* servidor fora do ar: tenta na próxima */ }
+}
+setInterval(vigiar, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) vigiar(); });
+
 // ---------- partida ----------
 aplicarTema(localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro'));
 desenharMenu();
 try {
   await dados.carregarEsquema();
+  desenharUsuario();
+  dados.sincronizarVersao();
   window.addEventListener('hashchange', rota);
   await rota();
   atualizarSelos();

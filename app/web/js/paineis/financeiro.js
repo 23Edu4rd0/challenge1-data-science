@@ -36,8 +36,8 @@ export default {
 
     return {
       kpis: [
-        { rotulo: 'Receita', valor: fmt.brlc(rec), cor: 'verde', detalhe: 'no período', aoClicar: lista('Receitas', L.filter(r => r.tipo === 'Receita')) },
-        { rotulo: 'Despesa', valor: fmt.brlc(desp), cor: 'vermelho', detalhe: 'no período', aoClicar: lista('Despesas', L.filter(r => r.tipo === 'Despesa')) },
+        { rotulo: 'Receita', valor: fmt.brlc(rec), cor: 'verde', detalhe: ' no período', comparar: ctx.comp(ls => soma(ls, 'receita')), aoClicar: lista('Receitas', L.filter(r => r.tipo === 'Receita')) },
+        { rotulo: 'Despesa', valor: fmt.brlc(desp), cor: 'vermelho', detalhe: ' no período', comparar: ctx.comp(ls => soma(ls, 'despesa'), 'menor'), aoClicar: lista('Despesas', L.filter(r => r.tipo === 'Despesa')) },
         { rotulo: 'Resultado', valor: fmt.brlc(res), tom: res >= 0 ? 'bom' : 'critico', cor: res >= 0 ? 'verde' : 'vermelho', detalhe: 'receita − despesa' },
         { rotulo: 'Margem', valor: fmt.pct(margem, 1), tom: margem >= .15 ? 'bom' : margem >= 0 ? 'atencao' : 'critico', detalhe: 'resultado ÷ receita' },
         { rotulo: 'A receber', valor: fmt.brlc(soma(aReceber, 'valor')), cor: 'azul', detalhe: `${fmt.n(aReceber.length)} lançamentos pendentes`, aoClicar: lista('A receber', aReceber) },

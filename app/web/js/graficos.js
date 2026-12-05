@@ -50,11 +50,11 @@ export function descartar(raiz) {
 // ---------- construtores prontos ----------
 
 /** Barras (verticais ou horizontais), simples, agrupadas ou empilhadas; aceita série de linha. */
-export function barras({ cats, series, horizontal = false, formato = fmt.n, legenda, selecionado, rotulos, eixoDir, max }) {
+export function barras({ cats, series, horizontal = false, formato = fmt.n, legenda, selecionado, rotulos, eixoDir, max, escala }) {
   return c => {
     const pal = paleta(c);
     const ec = eixoCat(c, cats, horizontal ? { inverse: true, axisLabel: { color: c.t2, width: 130, overflow: 'truncate' } } : {});
-    const ev = eixoVal(c, v => formato(v), { ...(max != null ? { max } : {}), ...(formato === fmt.n ? { minInterval: 1 } : {}) }); // contagens: só inteiros no eixo
+    const ev = eixoVal(c, v => formato(v), { ...(max != null ? { max } : {}), ...(escala ? { scale: true } : {}), ...(formato === fmt.n ? { minInterval: 1 } : {}) }); // contagens: só inteiros no eixo
     const mostrarLegenda = legenda ?? series.length > 1;
     return {
       legend: mostrarLegenda ? { top: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, textStyle: { color: c.t2 } } : undefined,
@@ -100,6 +100,43 @@ export function rosca({ dados, formato = fmt.n, centro, selecionado, legenda = '
         label: { show: false }, itemStyle: { borderColor: c.superficie, borderWidth: 2, borderRadius: 4 },
         emphasis: { scale: true, scaleSize: 5 },
         data: dados.map((d, i) => ({ name: d.nome, value: d.valor, itemStyle: { color: d.cor ? (c[d.cor] || d.cor) : pal[i % pal.length], opacity: selecionado != null && d.nome !== selecionado ? .3 : 1 } })),
+      }],
+    };
+  };
+}
+
+/** Mapa de calor (ex.: dia da semana × hora). dados: [[ix, iy, valor]] */
+export function calor({ x, y, dados, formato = fmt.n, rotulo = '' }) {
+  return c => {
+    const max = Math.max(1, ...dados.map(d => d[2]));
+    return {
+      grid: { left: 6, right: 14, top: 8, bottom: 42, containLabel: true },
+      tooltip: { formatter: p => `${y[p.data[1]]} · ${x[p.data[0]]}<br><b>${formato(p.data[2])}</b> ${rotulo}` },
+      xAxis: eixoCat(c, x, { splitArea: { show: false } }),
+      yAxis: eixoCat(c, y, { inverse: true }),
+      visualMap: { min: 0, max, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 10, itemHeight: 120, textStyle: { color: c.t3, fontSize: 11 },
+        inRange: { color: [c.superficie3, c.azul] }, text: ['mais', 'menos'] },
+      series: [{ type: 'heatmap', data: dados, itemStyle: { borderColor: c.superficie, borderWidth: 2, borderRadius: 3 }, emphasis: { itemStyle: { borderColor: c.t1 } } }],
+    };
+  };
+}
+
+/** Medidor semicircular para um percentual com meta. */
+export function medidor({ valor, meta, formato = v => fmt.pct(v, 1), min = 0, max = 1, bom = 'maior' }) {
+  return c => {
+    const ok = meta == null ? null : bom === 'maior' ? valor >= meta : valor <= meta;
+    const cor = ok == null ? c.azul : ok ? c.verde : c.vermelho;
+    return {
+      tooltip: false,
+      series: [{
+        type: 'gauge', startAngle: 200, endAngle: -20, min, max, radius: '100%', center: ['50%', '62%'],
+        progress: { show: true, width: 14, itemStyle: { color: cor }, roundCap: true },
+        axisLine: { lineStyle: { width: 14, color: [[1, c.superficie3]] }, roundCap: true },
+        axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, pointer: { show: false },
+        anchor: { show: false }, title: { show: true, offsetCenter: [0, '32%'], color: c.t3, fontSize: 12 },
+        detail: { valueAnimation: true, offsetCenter: [0, '-2%'], fontSize: 24, fontWeight: 750, color: c.t1, formatter: v => formato(v) },
+        markLine: undefined,
+        data: [{ value: valor ?? 0, name: meta == null ? '' : `meta ${formato(meta)}` }],
       }],
     };
   };
